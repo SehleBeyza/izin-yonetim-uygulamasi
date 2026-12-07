@@ -160,6 +160,8 @@ namespace IzinYonetim.Api.Migrations
 
                     b.HasIndex("RequesterId");
 
+                    b.HasIndex("RequesterId", "CreatedAt");
+
                     b.ToTable("LeaveAuditLogs");
                 });
 
@@ -206,7 +208,9 @@ namespace IzinYonetim.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RequesterId");
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("RequesterId", "CreatedAt");
 
                     b.ToTable("LeaveRequests");
                 });

@@ -58,6 +58,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(l => l.RequesterId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(l => l.CreatedAt);
+            entity.HasIndex(l => new { l.RequesterId, l.CreatedAt });
         });
 
         builder.Entity<LeaveAuditLog>(entity =>
@@ -108,6 +111,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             entity.HasIndex(a => a.CreatedAt);
             entity.HasIndex(a => a.LeaveRequestId);
             entity.HasIndex(a => a.RequesterId);
+            entity.HasIndex(a => new { a.RequesterId, a.CreatedAt });
         });
     }
 }

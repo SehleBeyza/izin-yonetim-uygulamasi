@@ -18,18 +18,18 @@ public class LeavesController : ControllerBase
 {
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
-    private readonly IEmailService _emailService;
+    private readonly IEmailQueue _emailQueue;
     private readonly IHubContext<LeaveHub> _hubContext;
 
     public LeavesController(
         AppDbContext context,
         UserManager<ApplicationUser> userManager,
-        IEmailService emailService,
+        IEmailQueue emailQueue,
         IHubContext<LeaveHub> hubContext)
     {
         _context = context;
         _userManager = userManager;
-        _emailService = emailService;
+        _emailQueue = emailQueue;
         _hubContext = hubContext;
     }
 
@@ -42,75 +42,105 @@ public class LeavesController : ControllerBase
         User.FindFirstValue(ClaimTypes.Role) ?? User.FindFirstValue("Role") ?? string.Empty;
 
     [HttpGet]
-    public async Task<IActionResult> GetAll()
+    public async Task<IActionResult> GetAll([FromQuery] int? page = null, [FromQuery] int? pageSize = null)
     {
+        IQueryable<LeaveRequest> query;
+
         if (CurrentRole == "Owner")
         {
-            var all = await _context.LeaveRequests
-                .OrderByDescending(l => l.CreatedAt)
-                .ToListAsync();
-            return Ok(all);
+            query = _context.LeaveRequests;
         }
-
-        if (CurrentRole == "Manager")
+        else if (CurrentRole == "Manager")
         {
             var myEmployeeIds = await _userManager.Users
                 .Where(u => u.ManagerId == CurrentUserId)
                 .Select(u => u.Id)
                 .ToListAsync();
 
-            var teamLeaves = await _context.LeaveRequests
-                .Where(l => myEmployeeIds.Contains(l.RequesterId))
-                .OrderByDescending(l => l.CreatedAt)
-                .ToListAsync();
-            return Ok(teamLeaves);
+            query = _context.LeaveRequests
+                .Where(l => myEmployeeIds.Contains(l.RequesterId));
+        }
+        else
+        {
+            // Employee: sadece kendi talepleri
+            query = _context.LeaveRequests
+                .Where(l => l.RequesterId == CurrentUserId);
         }
 
-        // Employee: sadece kendi talepleri
-        var myLeaves = await _context.LeaveRequests
-            .Where(l => l.RequesterId == CurrentUserId)
+        var ordered = query
             .OrderByDescending(l => l.CreatedAt)
-            .ToListAsync();
-        return Ok(myLeaves);
+            .ThenByDescending(l => l.Id);
+
+        var items = await ApplyPaginationAsync(ordered, page, pageSize);
+        return Ok(items);
     }
 
     [HttpGet("audit-logs")]
-    public async Task<IActionResult> GetAuditLogs()
+    public async Task<IActionResult> GetAuditLogs([FromQuery] int? page = null, [FromQuery] int? pageSize = null)
     {
+        IQueryable<LeaveAuditLog> query;
+
         if (CurrentRole == "Owner")
         {
-            var allLogs = await _context.LeaveAuditLogs
-                .OrderByDescending(a => a.CreatedAt)
-                .ThenByDescending(a => a.Id)
-                .Take(200)
-                .ToListAsync();
-            return Ok(allLogs);
+            query = _context.LeaveAuditLogs;
         }
-
-        if (CurrentRole == "Manager")
+        else if (CurrentRole == "Manager")
         {
             var myEmployeeIds = await _userManager.Users
                 .Where(u => u.ManagerId == CurrentUserId)
                 .Select(u => u.Id)
                 .ToListAsync();
 
-            var teamLogs = await _context.LeaveAuditLogs
-                .Where(a => myEmployeeIds.Contains(a.RequesterId) || a.RequesterId == CurrentUserId)
-                .OrderByDescending(a => a.CreatedAt)
-                .ThenByDescending(a => a.Id)
-                .Take(200)
-                .ToListAsync();
-            return Ok(teamLogs);
+            query = _context.LeaveAuditLogs
+                .Where(a => myEmployeeIds.Contains(a.RequesterId) || a.RequesterId == CurrentUserId);
+        }
+        else
+        {
+            // Employee: sadece kendi izinlerine ait islem gecmisi
+            query = _context.LeaveAuditLogs
+                .Where(a => a.RequesterId == CurrentUserId);
         }
 
-        // Employee: sadece kendi izinlerine ait islem gecmisi
-        var myLogs = await _context.LeaveAuditLogs
-            .Where(a => a.RequesterId == CurrentUserId)
+        var ordered = query
             .OrderByDescending(a => a.CreatedAt)
-            .ThenByDescending(a => a.Id)
-            .Take(200)
+            .ThenByDescending(a => a.Id);
+
+        var effectivePage = page ?? 1;
+        var effectivePageSize = pageSize ?? 20;
+        var items = await ApplyPaginationAsync(ordered, effectivePage, effectivePageSize);
+        return Ok(items);
+    }
+
+    private async Task<List<T>> ApplyPaginationAsync<T>(
+        IQueryable<T> query,
+        int? page,
+        int? pageSize)
+    {
+        var totalCount = await query.CountAsync();
+
+        if (page is null && pageSize is null)
+        {
+            var allItems = await query.ToListAsync();
+            Response.Headers["X-Total-Count"] = totalCount.ToString();
+            Response.Headers["X-Page"] = "1";
+            Response.Headers["X-Page-Size"] = Math.Max(totalCount, 1).ToString();
+            Response.Headers["X-Total-Pages"] = "1";
+            return allItems;
+        }
+
+        var currentPage = Math.Max(page ?? 1, 1);
+        var currentSize = Math.Clamp(pageSize ?? 20, 1, 100);
+        var totalPages = Math.Max((int)Math.Ceiling(totalCount / (double)currentSize), 1);
+
+        Response.Headers["X-Total-Count"] = totalCount.ToString();
+        Response.Headers["X-Page"] = currentPage.ToString();
+        Response.Headers["X-Page-Size"] = currentSize.ToString();
+        Response.Headers["X-Total-Pages"] = totalPages.ToString();
+
+        return await query
+            .Skip((currentPage - 1) * currentSize)
+            .Take(currentSize)
             .ToListAsync();
-        return Ok(myLogs);
     }
 
     [HttpGet("{id:int}")]
@@ -268,12 +298,13 @@ public class LeavesController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(requester?.Email))
         {
-            await _emailService.SendLeaveStatusEmailAsync(
+            // HTTP istegini SMTP gecikmesiyle bekletmemek icin maili arka plan kuyruguna birak
+            await _emailQueue.EnqueueAsync(new EmailNotificationJob(
                 requester.Email,
                 requester.FullName,
                 newStatus.ToString(),
                 leave.StartDate,
-                leave.EndDate);
+                leave.EndDate));
         }
 
         // Canli bildirim: talebi acan kullanicinin ekrani ve islem gecmisi aninda guncellenir

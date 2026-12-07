@@ -1,13 +1,33 @@
+using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using IzinYonetim.Api.Data;
 using IzinYonetim.Api.Hubs;
 using IzinYonetim.Api.Models;
 using IzinYonetim.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+
+// Docker container saglik kontrolu icin dahili CLI modu (curl gerektirmez)
+if (args.Contains("--healthcheck"))
+{
+    var healthUrl = Environment.GetEnvironmentVariable("HEALTHCHECK_URL") ?? "http://127.0.0.1:8080/health";
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        var response = await http.GetAsync(healthUrl);
+        Environment.Exit(response.IsSuccessStatusCode ? 0 : 1);
+    }
+    catch
+    {
+        Environment.Exit(1);
+    }
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -76,6 +96,54 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<IEmailService, EmailService>();
+builder.Services.AddSingleton<IEmailQueue, BackgroundEmailQueue>();
+builder.Services.AddHostedService<EmailBackgroundWorker>();
+
+// Gercek saglik kontrolu: PostgreSQL baglantisi + bellek kullanimi
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("postgresql")
+    .AddCheck<MemoryHealthCheck>("memory");
+
+// Ani istek patlamalarina karsi IP / Kullanici bazli Rate Limiting (varsayilan: 60 istek / dakika)
+var rateLimitPermit = int.TryParse(builder.Configuration["RateLimiting:PermitLimit"], out var parsedPermit) && parsedPermit > 0
+    ? parsedPermit
+    : 60;
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        var payload = JsonSerializer.Serialize(new
+        {
+            message = "Çok fazla istek gönderildi. Lütfen kısa bir süre sonra tekrar deneyin."
+        });
+        await context.HttpContext.Response.WriteAsync(payload, cancellationToken);
+    };
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+    {
+        if (httpContext.Request.Path.StartsWithSegments("/health"))
+        {
+            return RateLimitPartition.GetNoLimiter("health");
+        }
+
+        var partitionKey = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = rateLimitPermit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            });
+    });
+});
 
 // Frontend ve SignalR erisimi icin kimlik dogrulamali (AllowCredentials) CORS
 var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"]
@@ -88,7 +156,8 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowCredentials());
+            .AllowCredentials()
+            .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "X-Total-Pages"));
 });
 
 builder.Services.AddSignalR()
@@ -114,9 +183,29 @@ if (app.Environment.IsDevelopment())
 app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<LeaveHub>("/hubs/leaves");
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    ResponseWriter = async (context, report) =>
+    {
+        context.Response.ContentType = "application/json; charset=utf-8";
+        var result = new
+        {
+            status = report.Status.ToString(),
+            checks = report.Entries.ToDictionary(
+                entry => entry.Key,
+                entry => new
+                {
+                    status = entry.Value.Status.ToString(),
+                    description = entry.Value.Description,
+                    data = entry.Value.Data
+                })
+        };
+        await context.Response.WriteAsync(JsonSerializer.Serialize(result));
+    }
+});
 
 // Acilista migration ve Bogus mock verileri otomatik uygula (ef tools design-time haric)
 if (!EF.IsDesignTime)

@@ -24,14 +24,22 @@ interface ErrorBody {
   title?: string
 }
 
-async function request<T>(
+export interface PaginatedResult<T> {
+  items: T[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
+async function requestWithResponse<T>(
   path: string,
   options: {
     method?: string
     token?: string | null
     body?: unknown
   } = {},
-): Promise<T> {
+): Promise<{ data: T; response: Response }> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   }
@@ -72,12 +80,27 @@ async function request<T>(
         errorMessage = 'Oturumunuz geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın.'
       } else if (response.status === 403) {
         errorMessage = 'Bu işlem için yetkiniz bulunmuyor.'
+      } else if (response.status === 429) {
+        errorMessage = 'Çok fazla istek gönderildi. Lütfen biraz bekleyin.'
       }
     }
     throw new ApiError(errorMessage, response.status)
   }
 
-  return (await response.json()) as T
+  const data = (await response.json()) as T
+  return { data, response }
+}
+
+async function request<T>(
+  path: string,
+  options: {
+    method?: string
+    token?: string | null
+    body?: unknown
+  } = {},
+): Promise<T> {
+  const { data } = await requestWithResponse<T>(path, options)
+  return data
 }
 
 export function checkHealth(): Promise<{ status: string }> {
@@ -99,8 +122,28 @@ export function getLeaves(token: string): Promise<LeaveRequest[]> {
   return request<LeaveRequest[]>('/api/leaves', { token })
 }
 
-export function getAuditLogs(token: string): Promise<LeaveAuditLog[]> {
-  return request<LeaveAuditLog[]>('/api/leaves/audit-logs', { token })
+export async function getAuditLogs(
+  token: string,
+  page = 1,
+  pageSize = 20,
+): Promise<PaginatedResult<LeaveAuditLog>> {
+  const { data, response } = await requestWithResponse<LeaveAuditLog[]>(
+    `/api/leaves/audit-logs?page=${page}&pageSize=${pageSize}`,
+    { token },
+  )
+
+  const totalCount = Number(response.headers.get('X-Total-Count')) || data.length
+  const currentPage = Number(response.headers.get('X-Page')) || page
+  const currentSize = Number(response.headers.get('X-Page-Size')) || pageSize
+  const totalPages = Number(response.headers.get('X-Total-Pages')) || 1
+
+  return {
+    items: data,
+    totalCount,
+    page: currentPage,
+    pageSize: currentSize,
+    totalPages,
+  }
 }
 
 export function createLeave(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, approveLeave, getAuditLogs, getLeaves, rejectLeave } from '../api'
 import {
   calculateDays,
@@ -36,9 +36,14 @@ const VIEW_TITLES: Record<ActiveView, string> = {
   AuditLogs: 'İşlem ve Değişiklik Geçmişi',
 }
 
+const AUDIT_PAGE_SIZE = 20
+
 export function Dashboard({ token, user, onLogout }: DashboardProps) {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([])
   const [auditLogs, setAuditLogs] = useState<LeaveAuditLog[]>([])
+  const [auditPage, setAuditPage] = useState(1)
+  const [auditTotalPages, setAuditTotalPages] = useState(1)
+  const [auditTotalCount, setAuditTotalCount] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [activeView, setActiveView] = useState<ActiveView>('All')
@@ -47,6 +52,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
   const [actioningId, setActioningId] = useState<number | null>(null)
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null)
   const [realtimeState, setRealtimeState] = useState<RealtimeState>('connecting')
+  const seenAuditIdsRef = useRef<Set<number>>(new Set())
 
   const canManageLeaves = user.role === 'Owner' || user.role === 'Manager'
 
@@ -54,12 +60,15 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
     setIsLoading(true)
     setLoadError(null)
     try {
-      const [leavesData, logsData] = await Promise.all([
+      const [leavesData, logsResult] = await Promise.all([
         getLeaves(token),
-        getAuditLogs(token),
+        getAuditLogs(token, auditPage, AUDIT_PAGE_SIZE),
       ])
       setLeaves(leavesData)
-      setAuditLogs(logsData)
+      setAuditLogs(logsResult.items)
+      seenAuditIdsRef.current = new Set(logsResult.items.map((item) => item.id))
+      setAuditTotalCount(logsResult.totalCount)
+      setAuditTotalPages(logsResult.totalPages)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onLogout()
@@ -71,15 +80,41 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
     } finally {
       setIsLoading(false)
     }
-  }, [token, onLogout])
+  }, [token, auditPage, onLogout])
+
+  async function handleAuditPageChange(nextPage: number) {
+    setIsLoading(true)
+    setLoadError(null)
+    try {
+      const logsResult = await getAuditLogs(token, nextPage, AUDIT_PAGE_SIZE)
+      setAuditLogs(logsResult.items)
+      seenAuditIdsRef.current = new Set(logsResult.items.map((item) => item.id))
+      setAuditPage(logsResult.page)
+      setAuditTotalCount(logsResult.totalCount)
+      setAuditTotalPages(logsResult.totalPages)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onLogout()
+        return
+      }
+      setLoadError(
+        err instanceof ApiError ? err.message : 'İşlem geçmişi yüklenirken hata oluştu.',
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
-    Promise.all([getLeaves(token), getAuditLogs(token)])
-      .then(([leavesData, logsData]) => {
+    Promise.all([getLeaves(token), getAuditLogs(token, 1, AUDIT_PAGE_SIZE)])
+      .then(([leavesData, logsResult]) => {
         if (!active) return
         setLeaves(leavesData)
-        setAuditLogs(logsData)
+        setAuditLogs(logsResult.items)
+        setAuditPage(logsResult.page)
+        setAuditTotalCount(logsResult.totalCount)
+        setAuditTotalPages(logsResult.totalPages)
         setLoadError(null)
       })
       .catch((err: unknown) => {
@@ -128,12 +163,16 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
 
     connection.on<LeaveAuditLog>('AuditLogCreated', (log) => {
       if (!active) return
-      setAuditLogs((prev) => {
-        if (prev.some((item) => item.id === log.id)) {
-          return prev
-        }
-        return [log, ...prev]
-      })
+      const isNew = !seenAuditIdsRef.current.has(log.id)
+      if (isNew) {
+        seenAuditIdsRef.current.add(log.id)
+        setAuditLogs((prev) => [log, ...prev].slice(0, AUDIT_PAGE_SIZE))
+        setAuditTotalCount((prev) => {
+          const nextCount = prev + 1
+          setAuditTotalPages(Math.max(Math.ceil(nextCount / AUDIT_PAGE_SIZE), 1))
+          return nextCount
+        })
+      }
 
       if (log.actorId !== user.id) {
         const transition = log.oldStatus
@@ -318,7 +357,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
               onClick={() => setActiveView('AuditLogs')}
             >
               <span className="nav-item-label">İşlem Geçmişi</span>
-              <span className="nav-count">{auditLogs.length}</span>
+              <span className="nav-count">{auditTotalCount}</span>
             </button>
           </nav>
         </div>
@@ -471,7 +510,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
 
             <span className="table-meta-count">
               {activeView === 'AuditLogs'
-                ? `${filteredAuditLogs.length} işlem kaydı`
+                ? `Toplam ${auditTotalCount} kayıt · Sayfa ${auditPage} / ${auditTotalPages}`
                 : `${filteredLeaves.length} kayıt gösteriliyor`}
             </span>
           </div>
@@ -574,6 +613,31 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
                     ))}
                   </tbody>
                 </table>
+                {auditTotalPages > 1 && (
+                  <div className="pagination-bar">
+                    <span className="pagination-info tabular">
+                      Sayfa {auditPage} / {auditTotalPages} ({auditTotalCount} toplam kayıt)
+                    </span>
+                    <div className="pagination-actions">
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={auditPage <= 1 || isLoading}
+                        onClick={() => void handleAuditPageChange(auditPage - 1)}
+                      >
+                        ← Önceki
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--sm"
+                        disabled={auditPage >= auditTotalPages || isLoading}
+                        onClick={() => void handleAuditPageChange(auditPage + 1)}
+                      >
+                        Sonraki →
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )
           ) : filteredLeaves.length === 0 ? (
