@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json.Serialization;
 using IzinYonetim.Api.Data;
+using IzinYonetim.Api.Hubs;
 using IzinYonetim.Api.Models;
 using IzinYonetim.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -53,17 +54,48 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = jwtAudience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
         };
+
+        // Tarayici WebSocket baglantilari Authorization header gonderemedigi icin
+        // SignalR /hubs/leaves isteklerinde JWT token'i query string'den (?access_token=...) oku
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/leaves"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<IEmailService, EmailService>();
 
-// Frontend erisimi icin CORS
+// Frontend ve SignalR erisimi icin kimlik dogrulamali (AllowCredentials) CORS
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"]
+        ?? "http://localhost:5173,http://localhost:3000")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
-        policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod());
+        policy.WithOrigins(allowedOrigins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials());
 });
+
+builder.Services.AddSignalR()
+    .AddJsonProtocol(options =>
+    {
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -83,6 +115,7 @@ app.UseCors("AllowFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<LeaveHub>("/hubs/leaves");
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 // Acilista migration ve Bogus mock verileri otomatik uygula (ef tools design-time haric)

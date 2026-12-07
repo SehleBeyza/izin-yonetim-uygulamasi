@@ -8,6 +8,8 @@ import {
   formatStatus,
   getInitials,
 } from '../format'
+import { createLeaveHubConnection } from '../realtime'
+import type { RealtimeState } from '../realtime'
 import type { LeaveRequest, LeaveStatus, User } from '../types'
 import { LeaveModal } from './LeaveModal'
 
@@ -40,6 +42,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [actioningId, setActioningId] = useState<number | null>(null)
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null)
+  const [realtimeState, setRealtimeState] = useState<RealtimeState>('connecting')
 
   const canManageLeaves = user.role === 'Owner' || user.role === 'Manager'
 
@@ -88,6 +91,51 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
       active = false
     }
   }, [token, onLogout])
+
+  useEffect(() => {
+    let active = true
+    const connection = createLeaveHubConnection(token)
+
+    connection.on('LeaveCreated', (created: LeaveRequest) => {
+      if (!active) return
+      setLeaves((prev) => {
+        if (prev.some((item) => item.id === created.id)) {
+          return prev
+        }
+        return [created, ...prev]
+      })
+      setFeedback({
+        type: 'success',
+        message: `Canlı bildirim: ${created.requesterName} yeni bir izin talebi oluşturdu.`,
+      })
+    })
+
+    connection.on('LeaveUpdated', (updated: LeaveRequest) => {
+      if (!active) return
+      setLeaves((prev) => {
+        const exists = prev.some((item) => item.id === updated.id)
+        if (!exists) {
+          return [updated, ...prev]
+        }
+        return prev.map((item) => (item.id === updated.id ? updated : item))
+      })
+      setFeedback({
+        type: 'success',
+        message: `Canlı bildirim: #${updated.id} numaralı izin talebi ${formatStatus(updated.status).toLocaleLowerCase('tr-TR')}.`,
+      })
+    })
+
+    connection.onStateChange((state) => {
+      if (active) setRealtimeState(state)
+    })
+
+    void connection.start()
+
+    return () => {
+      active = false
+      connection.stop()
+    }
+  }, [token])
 
   const stats = useMemo(() => {
     let pending = 0
@@ -222,6 +270,25 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
         </div>
 
         <div className="sidebar-footer">
+          <div className="realtime-pill">
+            <span
+              className={`status-dot status-dot--${
+                realtimeState === 'connected'
+                  ? 'online'
+                  : realtimeState === 'disconnected'
+                    ? 'offline'
+                    : 'checking'
+              }`}
+              aria-hidden="true"
+            />
+            <span>
+              {realtimeState === 'connected' && 'Canlı bildirim aktif'}
+              {realtimeState === 'connecting' && 'Canlı bağlantı kuruluyor...'}
+              {realtimeState === 'reconnecting' && 'Yeniden bağlanıyor...'}
+              {realtimeState === 'disconnected' && 'Canlı bağlantı kapalı'}
+            </span>
+          </div>
+
           <div className="account-box">
             <div className="avatar-initials" aria-hidden="true">
               {getInitials(user.fullName)}

@@ -671,6 +671,19 @@
   border-top: 1px solid var(--border);
 }
 
+.realtime-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
 .account-box {
   display: flex;
   align-items: center;

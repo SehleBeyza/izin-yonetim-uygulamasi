@@ -1,10 +1,12 @@
 using System.Security.Claims;
 using IzinYonetim.Api.Data;
+using IzinYonetim.Api.Hubs;
 using IzinYonetim.Api.Models;
 using IzinYonetim.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace IzinYonetim.Api.Controllers;
@@ -17,15 +19,18 @@ public class LeavesController : ControllerBase
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IEmailService _emailService;
+    private readonly IHubContext<LeaveHub> _hubContext;
 
     public LeavesController(
         AppDbContext context,
         UserManager<ApplicationUser> userManager,
-        IEmailService emailService)
+        IEmailService emailService,
+        IHubContext<LeaveHub> hubContext)
     {
         _context = context;
         _userManager = userManager;
         _emailService = emailService;
+        _hubContext = hubContext;
     }
 
     public record CreateLeaveDto(DateTime StartDate, DateTime EndDate, string Reason);
@@ -126,6 +131,21 @@ public class LeavesController : ControllerBase
         _context.LeaveRequests.Add(leave);
         await _context.SaveChangesAsync();
 
+        // Canli bildirim: Clients.All kesinlikle kullanilmaz, yalnizca yetkili hedeflere gonderilir
+        if (CurrentRole == "Employee")
+        {
+            if (!string.IsNullOrWhiteSpace(user.ManagerId))
+            {
+                await _hubContext.Clients.User(user.ManagerId).SendAsync("LeaveCreated", leave);
+            }
+
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveCreated", leave);
+        }
+        else if (CurrentRole == "Manager")
+        {
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveCreated", leave);
+        }
+
         return CreatedAtAction(nameof(GetById), new { id = leave.Id }, leave);
     }
 
@@ -166,6 +186,19 @@ public class LeavesController : ControllerBase
                 newStatus.ToString(),
                 leave.StartDate,
                 leave.EndDate);
+        }
+
+        // Canli bildirim: talebi acan kullanicinin ekrani aninda guncellenir
+        await _hubContext.Clients.User(leave.RequesterId).SendAsync("LeaveUpdated", leave);
+
+        // Yetki sinirini asmadan ilgili diger yonetici/patron ekranlarini da guncel tut
+        if (CurrentRole == "Manager")
+        {
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveUpdated", leave);
+        }
+        else if (CurrentRole == "Owner" && !string.IsNullOrWhiteSpace(requester?.ManagerId))
+        {
+            await _hubContext.Clients.User(requester.ManagerId).SendAsync("LeaveUpdated", leave);
         }
 
         return Ok(leave);
