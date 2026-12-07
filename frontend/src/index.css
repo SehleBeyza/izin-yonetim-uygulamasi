@@ -1,34 +1,224 @@
-:root {
-  --bg: #faf4e6;
-  --surface: #fffdf9;
-  --surface-subtle: #f5ebd8;
-  --border: #e6d6bc;
-  --border-strong: #cfb895;
-  --text: #423121;
-  --text-muted: #7e664f;
-  --primary: #f5d46e;
-  --primary-hover: #ecc34d;
-  --primary-border: #cfa032;
-  --primary-text: #3e2d1b;
-  --primary-soft: #fdf1c8;
-  --coffee: #8c6239;
-  --coffee-hover: #75502d;
-  --coffee-soft: #f2e4cf;
-  --coffee-border: #c9ae89;
-  --success: #1f6a44;
-  --success-bg: #ebf8ef;
-  --success-border: #b3dfc3;
+/* ==========================================================================
+   Theme Variables — Single source of truth for easy color customization
+   Default: Pastel Sarı & Kahve (Glassmorphism)
+   ========================================================================== */
+:root,
+[data-theme='yellow-coffee'] {
+  color-scheme: dark;
+  --bg: #18110c;
+  --bg-gradient: radial-gradient(circle at 20% 20%, #2a1d13 0%, #150e0a 60%, #100a07 100%);
+  --orb-1: rgba(246, 217, 121, 0.36);
+  --orb-2: rgba(188, 134, 76, 0.34);
+  --orb-3: rgba(250, 229, 152, 0.22);
+
+  --glass-bg: rgba(42, 30, 21, 0.56);
+  --glass-bg-strong: rgba(34, 24, 17, 0.82);
+  --glass-subtle: rgba(246, 217, 121, 0.07);
+  --glass-hover: rgba(246, 217, 121, 0.12);
+  --glass-border: rgba(246, 217, 121, 0.22);
+  --glass-border-strong: rgba(246, 217, 121, 0.42);
+  --input-bg: rgba(20, 14, 10, 0.46);
+
+  --text: #fdf6e3;
+  --text-muted: #c8b59b;
+  --accent: #f6d979;
+  --accent-2: #c99457;
+  --btn-primary-bg: linear-gradient(135deg, #f8e08e 0%, #e7be57 100%);
+  --btn-primary-hover: linear-gradient(135deg, #fae8a5 0%, #efc966 100%);
+  --btn-primary-text: #2a1c0f;
+  --btn-primary-glow: rgba(246, 217, 121, 0.36);
+
+  --btn-secondary-bg: rgba(188, 134, 76, 0.18);
+  --btn-secondary-hover: rgba(188, 134, 76, 0.3);
+  --btn-secondary-text: #f7ead2;
+
+  --success: #86efac;
+  --success-bg: rgba(22, 163, 74, 0.18);
+  --success-border: rgba(134, 239, 172, 0.32);
+  --warning: #fde08a;
+  --warning-bg: rgba(234, 179, 8, 0.18);
+  --warning-border: rgba(253, 224, 138, 0.34);
+  --danger: #fca5a5;
+  --danger-bg: rgba(220, 38, 38, 0.2);
+  --danger-border: rgba(252, 165, 165, 0.34);
+
+  --role-owner-bg: rgba(246, 217, 121, 0.2);
+  --role-owner-text: #fae396;
+  --role-manager-bg: rgba(196, 147, 94, 0.26);
+  --role-manager-text: #efd0a8;
+  --role-employee-bg: rgba(255, 248, 235, 0.12);
+  --role-employee-text: #dcd0be;
+
+  --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.25);
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+}
+
+/* Light Pastel Yellow & Latte Glass */
+[data-theme='cream-latte'] {
+  color-scheme: light;
+  --bg: #faf2df;
+  --bg-gradient: radial-gradient(circle at 18% 18%, #fff7db 0%, #f7ebd2 55%, #efe0c2 100%);
+  --orb-1: rgba(248, 212, 92, 0.48);
+  --orb-2: rgba(193, 146, 94, 0.32);
+  --orb-3: rgba(255, 234, 158, 0.55);
+
+  --glass-bg: rgba(255, 252, 245, 0.72);
+  --glass-bg-strong: rgba(255, 251, 242, 0.92);
+  --glass-subtle: rgba(164, 118, 69, 0.08);
+  --glass-hover: rgba(245, 212, 110, 0.22);
+  --glass-border: rgba(156, 115, 72, 0.22);
+  --glass-border-strong: rgba(140, 98, 57, 0.48);
+  --input-bg: rgba(255, 255, 255, 0.78);
+
+  --text: #3c2b1a;
+  --text-muted: #7b634b;
+  --accent: #8c6239;
+  --accent-2: #d6a434;
+  --btn-primary-bg: linear-gradient(135deg, #f8df86 0%, #e7bd4c 100%);
+  --btn-primary-hover: linear-gradient(135deg, #fae69a 0%, #eec75d 100%);
+  --btn-primary-text: #3a2815;
+  --btn-primary-glow: rgba(214, 164, 52, 0.32);
+
+  --btn-secondary-bg: rgba(140, 98, 57, 0.12);
+  --btn-secondary-hover: rgba(140, 98, 57, 0.22);
+  --btn-secondary-text: #3c2b1a;
+
+  --success: #166534;
+  --success-bg: rgba(22, 163, 74, 0.12);
+  --success-border: rgba(22, 163, 74, 0.3);
   --warning: #8f5b0c;
-  --warning-bg: #fef3c7;
-  --warning-border: #f2d074;
-  --danger: #9b2626;
-  --danger-bg: #fdeeee;
-  --danger-border: #f3bcbc;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --shadow-sm: 0 2px 6px rgba(92, 65, 36, 0.07);
-  --shadow-md: 0 12px 28px rgba(92, 65, 36, 0.11);
+  --warning-bg: rgba(234, 179, 8, 0.2);
+  --warning-border: rgba(202, 138, 4, 0.35);
+  --danger: #9f1d1d;
+  --danger-bg: rgba(220, 38, 38, 0.12);
+  --danger-border: rgba(220, 38, 38, 0.3);
+
+  --role-owner-bg: #fcedb8;
+  --role-owner-text: #7a5210;
+  --role-manager-bg: #ecd9c2;
+  --role-manager-text: #694524;
+  --role-employee-bg: #efe8dc;
+  --role-employee-text: #655543;
+
+  --shadow-card: 0 20px 50px rgba(102, 72, 38, 0.14);
+  --shadow-sm: 0 6px 20px rgba(102, 72, 38, 0.08);
+}
+
+/* Midnight Cyan Glass (Inspired by Design #3 Left) */
+[data-theme='midnight-cyan'] {
+  color-scheme: dark;
+  --bg: #08131a;
+  --bg-gradient: radial-gradient(circle at 20% 20%, #0d2a35 0%, #071219 60%, #050c12 100%);
+  --orb-1: rgba(34, 211, 238, 0.36);
+  --orb-2: rgba(14, 116, 144, 0.42);
+  --orb-3: rgba(56, 189, 248, 0.22);
+
+  --glass-bg: rgba(13, 30, 41, 0.56);
+  --glass-bg-strong: rgba(10, 24, 34, 0.84);
+  --glass-subtle: rgba(56, 189, 248, 0.08);
+  --glass-hover: rgba(56, 189, 248, 0.14);
+  --glass-border: rgba(125, 211, 252, 0.22);
+  --glass-border-strong: rgba(56, 189, 248, 0.48);
+  --input-bg: rgba(6, 16, 24, 0.5);
+
+  --text: #ecfeff;
+  --text-muted: #93b8c8;
+  --accent: #38bdf8;
+  --accent-2: #06b6d4;
+  --btn-primary-bg: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%);
+  --btn-primary-hover: linear-gradient(135deg, #67d3ff 0%, #22b8f7 100%);
+  --btn-primary-text: #062130;
+  --btn-primary-glow: rgba(56, 189, 248, 0.38);
+
+  --btn-secondary-bg: rgba(56, 189, 248, 0.14);
+  --btn-secondary-hover: rgba(56, 189, 248, 0.24);
+  --btn-secondary-text: #e0f7ff;
+
+  --role-owner-bg: rgba(56, 189, 248, 0.22);
+  --role-owner-text: #7dd3fc;
+  --role-manager-bg: rgba(45, 212, 191, 0.2);
+  --role-manager-text: #99f6e4;
+  --role-employee-bg: rgba(224, 242, 254, 0.12);
+  --role-employee-text: #cbd5e1;
+}
+
+/* Royal Violet Glass (Inspired by Design #3 Center & #4) */
+[data-theme='royal-violet'] {
+  color-scheme: dark;
+  --bg: #120d21;
+  --bg-gradient: radial-gradient(circle at 20% 20%, #271a4a 0%, #120d21 60%, #0b0816 100%);
+  --orb-1: rgba(167, 139, 250, 0.4);
+  --orb-2: rgba(124, 58, 237, 0.36);
+  --orb-3: rgba(192, 132, 252, 0.24);
+
+  --glass-bg: rgba(31, 22, 54, 0.58);
+  --glass-bg-strong: rgba(24, 17, 44, 0.84);
+  --glass-subtle: rgba(167, 139, 250, 0.08);
+  --glass-hover: rgba(167, 139, 250, 0.15);
+  --glass-border: rgba(196, 181, 253, 0.22);
+  --glass-border-strong: rgba(167, 139, 250, 0.5);
+  --input-bg: rgba(13, 9, 26, 0.48);
+
+  --text: #f5f3ff;
+  --text-muted: #b4a9d4;
+  --accent: #c4b5fd;
+  --accent-2: #8b5cf6;
+  --btn-primary-bg: linear-gradient(135deg, #a78bfa 0%, #7c3aed 100%);
+  --btn-primary-hover: linear-gradient(135deg, #b8a0fc 0%, #8b5cf6 100%);
+  --btn-primary-text: #ffffff;
+  --btn-primary-glow: rgba(139, 92, 246, 0.45);
+
+  --btn-secondary-bg: rgba(167, 139, 250, 0.16);
+  --btn-secondary-hover: rgba(167, 139, 250, 0.26);
+  --btn-secondary-text: #ede9fe;
+
+  --role-owner-bg: rgba(167, 139, 250, 0.24);
+  --role-owner-text: #ddd6fe;
+  --role-manager-bg: rgba(129, 140, 248, 0.24);
+  --role-manager-text: #c7d2fe;
+  --role-employee-bg: rgba(245, 243, 255, 0.12);
+  --role-employee-text: #d4cde8;
+}
+
+/* Rose Aurora Glass (Inspired by Design #2 & #3 Right) */
+[data-theme='rose-aurora'] {
+  color-scheme: dark;
+  --bg: #1a0f16;
+  --bg-gradient: radial-gradient(circle at 20% 20%, #36192a 0%, #1a0f16 60%, #11090e 100%);
+  --orb-1: rgba(251, 146, 160, 0.36);
+  --orb-2: rgba(245, 158, 110, 0.3);
+  --orb-3: rgba(190, 24, 93, 0.28);
+
+  --glass-bg: rgba(45, 24, 36, 0.56);
+  --glass-bg-strong: rgba(34, 18, 28, 0.84);
+  --glass-subtle: rgba(253, 164, 175, 0.08);
+  --glass-hover: rgba(253, 164, 175, 0.14);
+  --glass-border: rgba(254, 205, 211, 0.22);
+  --glass-border-strong: rgba(251, 146, 160, 0.48);
+  --input-bg: rgba(20, 10, 16, 0.48);
+
+  --text: #fff1f2;
+  --text-muted: #d4aeb7;
+  --accent: #fda4af;
+  --accent-2: #fb923c;
+  --btn-primary-bg: linear-gradient(135deg, #fdb49d 0%, #f47292 100%);
+  --btn-primary-hover: linear-gradient(135deg, #fec5b3 0%, #f787a3 100%);
+  --btn-primary-text: #2a0d17;
+  --btn-primary-glow: rgba(244, 114, 146, 0.38);
+
+  --btn-secondary-bg: rgba(253, 164, 175, 0.15);
+  --btn-secondary-hover: rgba(253, 164, 175, 0.25);
+  --btn-secondary-text: #ffe4e6;
+
+  --role-owner-bg: rgba(253, 186, 116, 0.24);
+  --role-owner-text: #fed7aa;
+  --role-manager-bg: rgba(253, 164, 175, 0.24);
+  --role-manager-text: #fecdd3;
+  --role-employee-bg: rgba(255, 241, 242, 0.12);
+  --role-employee-text: #e2ccd2;
 }
 
 *,
@@ -43,6 +233,8 @@ body {
   padding: 0;
   min-height: 100%;
   background: var(--bg);
+  background-image: var(--bg-gradient);
+  background-attachment: fixed;
   color: var(--text);
   font-family:
     'Inter',
@@ -54,6 +246,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 #root {
@@ -69,10 +262,10 @@ textarea {
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  background: var(--primary-soft);
-  border: 1px solid var(--border);
+  background: var(--glass-subtle);
+  border: 1px solid var(--glass-border);
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 0.9em;
-  color: var(--coffee);
+  color: var(--accent);
 }

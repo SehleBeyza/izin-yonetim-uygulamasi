@@ -7,12 +7,16 @@ import {
   formatRole,
   formatStatus,
 } from '../format'
+import type { ThemeId } from '../themes'
 import type { LeaveRequest, LeaveStatus, User } from '../types'
 import { LeaveModal } from './LeaveModal'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 interface DashboardProps {
   token: string
   user: User
+  theme: ThemeId
+  onThemeChange: (theme: ThemeId) => void
   onLogout: () => void
 }
 
@@ -23,7 +27,13 @@ interface FeedbackBanner {
   message: string
 }
 
-export function Dashboard({ token, user, onLogout }: DashboardProps) {
+export function Dashboard({
+  token,
+  user,
+  theme,
+  onThemeChange,
+  onLogout,
+}: DashboardProps) {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -168,6 +178,11 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
 
   return (
     <div className="app-layout">
+      <div className="ambient-layer ambient-layer--dashboard" aria-hidden="true">
+        <span className="ambient-orb ambient-orb--one" />
+        <span className="ambient-orb ambient-orb--two" />
+      </div>
+
       <header className="topbar">
         <div className="topbar-inner">
           <div className="topbar-brand">
@@ -181,6 +196,8 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
           </div>
 
           <div className="topbar-user">
+            <ThemeSwitcher theme={theme} onChange={onThemeChange} compact />
+
             <div className="user-meta">
               <div className="user-name-row">
                 <span className="user-name">{user.fullName}</span>
@@ -219,7 +236,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
             </button>
             <button
               type="button"
-              className="btn btn--primary"
+              className="btn btn--primary btn--pill"
               onClick={() => setIsModalOpen(true)}
             >
               + Yeni İzin Talebi
