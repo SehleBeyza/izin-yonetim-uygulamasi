@@ -1,0 +1,54 @@
+@IzinYonetim.Api_HostAddress = http://localhost:5251
+
+### Health Check
+GET {{IzinYonetim.Api_HostAddress}}/health
+
+### Login (Patron)
+POST {{IzinYonetim.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "patron@sirket.com",
+  "password": "Sifre123!"
+}
+
+### Login (1. Mudur)
+POST {{IzinYonetim.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "mudur1@sirket.com",
+  "password": "Sifre123!"
+}
+
+### Login (Personel 1)
+POST {{IzinYonetim.Api_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "personel1@sirket.com",
+  "password": "Sifre123!"
+}
+
+### Izin Taleplerini Listele (Authorization header'ina token ekleyin)
+GET {{IzinYonetim.Api_HostAddress}}/api/leaves
+Authorization: Bearer <TOKEN>
+
+### Yeni Izin Talebi Olustur
+POST {{IzinYonetim.Api_HostAddress}}/api/leaves
+Authorization: Bearer <TOKEN>
+Content-Type: application/json
+
+{
+  "startDate": "2026-12-10",
+  "endDate": "2026-12-12",
+  "reason": "Yıllık izin talebi"
+}
+
+### Izin Talebini Onayla
+PUT {{IzinYonetim.Api_HostAddress}}/api/leaves/1/approve
+Authorization: Bearer <TOKEN>
+
+### Izin Talebini Reddet
+PUT {{IzinYonetim.Api_HostAddress}}/api/leaves/1/reject
+Authorization: Bearer <TOKEN>
