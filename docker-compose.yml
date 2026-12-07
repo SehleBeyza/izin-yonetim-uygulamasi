@@ -18,6 +18,25 @@ services:
       retries: 10
       start_period: 10s
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: izin-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-izinuser}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-izinpass123}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
   backend:
     build:
       context: ./backend
@@ -26,6 +45,8 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     ports:
       - "${BACKEND_PORT:-5251}:8080"
@@ -45,6 +66,12 @@ services:
       Smtp__FromEmail: ${SMTP_FROM_EMAIL:-noreply@izinyonetim.local}
       Smtp__FromName: ${SMTP_FROM_NAME:-İzin Yönetim Sistemi}
       Smtp__UseSsl: ${SMTP_USE_SSL:-false}
+      RabbitMq__Enabled: "true"
+      RabbitMq__Host: rabbitmq
+      RabbitMq__Port: 5672
+      RabbitMq__Username: ${RABBITMQ_USER:-izinuser}
+      RabbitMq__Password: ${RABBITMQ_PASS:-izinpass123}
+      RabbitMq__QueueName: ${RABBITMQ_QUEUE_NAME:-leave-email-notifications}
     healthcheck:
       test: ["CMD", "dotnet", "IzinYonetim.Api.dll", "--healthcheck"]
       interval: 15s
@@ -68,3 +95,4 @@ services:
 
 volumes:
   postgres_data:
+  rabbitmq_data:

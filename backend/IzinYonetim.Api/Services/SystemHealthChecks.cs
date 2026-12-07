@@ -1,5 +1,6 @@
 using IzinYonetim.Api.Data;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
 
 namespace IzinYonetim.Api.Services;
 
@@ -63,5 +64,33 @@ public class MemoryHealthCheck : IHealthCheck
         return Task.FromResult(HealthCheckResult.Healthy(
             $"Bellek kullanımı normal ({allocatedMb} MB).",
             data: data));
+    }
+}
+
+public class RabbitMqHealthCheck : IHealthCheck
+{
+    private readonly RabbitMqOptions _options;
+
+    public RabbitMqHealthCheck(IOptions<RabbitMqOptions> options)
+    {
+        _options = options.Value;
+    }
+
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var factory = _options.CreateConnectionFactory();
+            await using var connection = await factory.CreateConnectionAsync(cancellationToken);
+            return connection.IsOpen
+                ? HealthCheckResult.Healthy($"RabbitMQ bağlantısı aktif (Kuyruk: {_options.QueueName}).")
+                : HealthCheckResult.Unhealthy("RabbitMQ bağlantısı açılamadı.");
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy("RabbitMQ sağlık kontrolü başarısız.", ex);
+        }
     }
 }

@@ -2,12 +2,12 @@ namespace IzinYonetim.Api.Services;
 
 public class EmailBackgroundWorker : BackgroundService
 {
-    private readonly IEmailQueue _emailQueue;
+    private readonly BackgroundEmailQueue _emailQueue;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<EmailBackgroundWorker> _logger;
 
     public EmailBackgroundWorker(
-        IEmailQueue emailQueue,
+        BackgroundEmailQueue emailQueue,
         IServiceScopeFactory scopeFactory,
         ILogger<EmailBackgroundWorker> logger)
     {

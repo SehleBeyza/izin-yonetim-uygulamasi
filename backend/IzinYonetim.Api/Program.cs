@@ -96,13 +96,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization();
 builder.Services.AddScoped<IEmailService, EmailService>();
-builder.Services.AddSingleton<IEmailQueue, BackgroundEmailQueue>();
-builder.Services.AddHostedService<EmailBackgroundWorker>();
 
-// Gercek saglik kontrolu: PostgreSQL baglantisi + bellek kullanimi
-builder.Services.AddHealthChecks()
+// E-posta kuyrugu: RabbitMQ etkinse kalici RabbitMQ kuyrugu, degilse bellek ici Channel yedegi
+builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection("RabbitMq"));
+var rabbitMqEnabled = builder.Configuration.GetValue<bool>("RabbitMq:Enabled");
+
+var healthChecks = builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("postgresql")
     .AddCheck<MemoryHealthCheck>("memory");
+
+if (rabbitMqEnabled)
+{
+    builder.Services.AddSingleton<IEmailQueue, RabbitMqEmailQueue>();
+    builder.Services.AddHostedService<RabbitMqEmailConsumer>();
+    healthChecks.AddCheck<RabbitMqHealthCheck>("rabbitmq");
+}
+else
+{
+    builder.Services.AddSingleton<BackgroundEmailQueue>();
+    builder.Services.AddSingleton<IEmailQueue>(sp => sp.GetRequiredService<BackgroundEmailQueue>());
+    builder.Services.AddHostedService<EmailBackgroundWorker>();
+}
 
 // Ani istek patlamalarina karsi IP / Kullanici bazli Rate Limiting (varsayilan: 60 istek / dakika)
 var rateLimitPermit = int.TryParse(builder.Configuration["RateLimiting:PermitLimit"], out var parsedPermit) && parsedPermit > 0

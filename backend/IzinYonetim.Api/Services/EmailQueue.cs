@@ -12,8 +12,6 @@ public record EmailNotificationJob(
 public interface IEmailQueue
 {
     ValueTask EnqueueAsync(EmailNotificationJob job, CancellationToken cancellationToken = default);
-
-    IAsyncEnumerable<EmailNotificationJob> ReadAllAsync(CancellationToken cancellationToken);
 }
 
 public class BackgroundEmailQueue : IEmailQueue

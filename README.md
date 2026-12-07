@@ -4,9 +4,9 @@ Rol tabanlı yetkilendirmeye (Owner, Manager, Employee) sahip tam yığın (full
 
 ## Teknoloji Yığını
 
-- **Backend:** ASP.NET Core 10 Web API, Entity Framework Core, ASP.NET Core Identity, JWT Bearer Authentication, Npgsql (PostgreSQL), MailKit (SMTP), Bogus (seed veri)
-- **Frontend:** React 19, TypeScript, Vite 8, Nginx (production)
-- **Veritabanı:** PostgreSQL 16
+- **Backend:** ASP.NET Core 10 Web API, Entity Framework Core, ASP.NET Core Identity, JWT Bearer Authentication, SignalR (canlı bildirimler), RabbitMQ (kalıcı e-posta kuyruğu), Npgsql (PostgreSQL), MailKit (SMTP), Bogus (seed veri), Health Checks & Rate Limiting
+- **Frontend:** React 19, TypeScript, Vite 8, Nginx (production static sunum + `/api` & `/hubs` reverse proxy)
+- **Veritabanı & Mesaj Kuyruğu:** PostgreSQL 16 + RabbitMQ 3.13 (Management UI)
 - **Altyapı & CI:** Docker, Docker Compose, GitHub Actions
 
 ## Proje Yapısı
@@ -52,7 +52,8 @@ izin-yonetim-uygulamasi/
 3. Servis adresleri:
    - **Frontend:** http://localhost:3000
    - **Backend API:** http://localhost:5251
-   - **Health Check:** http://localhost:5251/health
+   - **Health Check (PostgreSQL + RabbitMQ + Bellek):** http://localhost:5251/health
+   - **RabbitMQ Management Paneli:** http://localhost:15672 (`izinuser` / `izinpass123`)
    - **PostgreSQL:** `localhost:5432`
 
    > Backend ayağa kalktığında EF Core migration'larını otomatik uygular ve veritabanı boşsa örnek kullanıcılar ile 20 adet izin talebini (`DbSeeder`) otomatik olarak ekler.
@@ -103,8 +104,15 @@ izin-yonetim-uygulamasi/
 | `POSTGRES_USER` | `postgres` | PostgreSQL kullanıcı adı |
 | `POSTGRES_PASSWORD` | `postgres` | PostgreSQL şifresi |
 | `POSTGRES_PORT` | `5432` | Host üzerinde açılan PostgreSQL portu |
+| `RABBITMQ_USER` | `izinuser` | RabbitMQ kullanıcı adı |
+| `RABBITMQ_PASS` | `izinpass123` | RabbitMQ şifresi |
+| `RABBITMQ_PORT` | `5672` | RabbitMQ AMQP portu |
+| `RABBITMQ_MGMT_PORT` | `15672` | RabbitMQ Management web arayüzü portu |
+| `RABBITMQ_QUEUE_NAME` | `leave-email-notifications` | Kalıcı e-posta görev kuyruğu adı |
 | `ASPNETCORE_ENVIRONMENT` | `Development` | ASP.NET Core çalışma ortamı (`Development` / `Production`) |
 | `BACKEND_PORT` | `5251` | Host üzerinde açılan Backend API portu |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | İzin verilen frontend origin listesi |
+| `RATE_LIMIT_PERMIT` | `60` | Kullanıcı/IP başına dakikalık maksimum istek sayısı |
 | `JWT_KEY` | `SuperGizliIzinYonetimJwtAnahtari2026EnAz32Karakter!` | JWT imzalama gizli anahtarı (en az 32 karakter) |
 | `JWT_ISSUER` | `IzinYonetimApi` | JWT `iss` (issuer) değeri |
 | `JWT_AUDIENCE` | `IzinYonetimClient` | JWT `aud` (audience) değeri |
@@ -142,14 +150,16 @@ Uygulama ilk kez başlatıldığında `DbSeeder` tarafından 1 Patron, 2 Müdür
 
 | Metod | Yol | Yetki | Açıklama |
 | --- | --- | --- | --- |
-| `GET` | `/health` | Herkese açık | Servis sağlık kontrolü |
+| `GET` | `/health` | Herkese açık | PostgreSQL, RabbitMQ ve bellek sağlık kontrolü |
 | `POST` | `/api/auth/login` | Herkese açık | E-posta/şifre ile JWT token alma |
 | `GET` | `/api/auth/me` | Bearer Token | Giriş yapan kullanıcı bilgisi |
-| `GET` | `/api/leaves` | Bearer Token | Role göre izin taleplerini listeleme |
+| `GET` | `/api/leaves` | Bearer Token | Role göre izin taleplerini listeleme (`?page=&pageSize=`) |
+| `GET` | `/api/leaves/audit-logs` | Bearer Token | Role göre kalıcı işlem geçmişi (`?page=&pageSize=`) |
 | `GET` | `/api/leaves/{id}` | Bearer Token | İzin talebi detayı |
-| `POST` | `/api/leaves` | Bearer Token | Yeni izin talebi oluşturma |
-| `PUT` | `/api/leaves/{id}/approve` | `Manager` / `Owner` | İzin talebini onaylama + e-posta bildirimi |
-| `PUT` | `/api/leaves/{id}/reject` | `Manager` / `Owner` | İzin talebini reddetme + e-posta bildirimi |
+| `POST` | `/api/leaves` | Bearer Token | Yeni izin talebi oluşturma + Audit Log + SignalR |
+| `PUT` | `/api/leaves/{id}/approve` | `Manager` / `Owner` | Onaylama + Audit Log + SignalR + RabbitMQ e-posta kuyruğu |
+| `PUT` | `/api/leaves/{id}/reject` | `Manager` / `Owner` | Reddetme + Audit Log + SignalR + RabbitMQ e-posta kuyruğu |
+| `WS` | `/hubs/leaves` | JWT (`?access_token=`) | Gerçek zamanlı SignalR bildirim hub'ı |
 
 Örnek HTTP istekleri için [backend/IzinYonetim.Api/IzinYonetim.Api.http](backend/IzinYonetim.Api/IzinYonetim.Api.http) dosyasına bakabilirsiniz.
 
