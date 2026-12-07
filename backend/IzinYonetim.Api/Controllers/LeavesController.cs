@@ -74,6 +74,45 @@ public class LeavesController : ControllerBase
         return Ok(myLeaves);
     }
 
+    [HttpGet("audit-logs")]
+    public async Task<IActionResult> GetAuditLogs()
+    {
+        if (CurrentRole == "Owner")
+        {
+            var allLogs = await _context.LeaveAuditLogs
+                .OrderByDescending(a => a.CreatedAt)
+                .ThenByDescending(a => a.Id)
+                .Take(200)
+                .ToListAsync();
+            return Ok(allLogs);
+        }
+
+        if (CurrentRole == "Manager")
+        {
+            var myEmployeeIds = await _userManager.Users
+                .Where(u => u.ManagerId == CurrentUserId)
+                .Select(u => u.Id)
+                .ToListAsync();
+
+            var teamLogs = await _context.LeaveAuditLogs
+                .Where(a => myEmployeeIds.Contains(a.RequesterId) || a.RequesterId == CurrentUserId)
+                .OrderByDescending(a => a.CreatedAt)
+                .ThenByDescending(a => a.Id)
+                .Take(200)
+                .ToListAsync();
+            return Ok(teamLogs);
+        }
+
+        // Employee: sadece kendi izinlerine ait islem gecmisi
+        var myLogs = await _context.LeaveAuditLogs
+            .Where(a => a.RequesterId == CurrentUserId)
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenByDescending(a => a.Id)
+            .Take(200)
+            .ToListAsync();
+        return Ok(myLogs);
+    }
+
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id)
     {
@@ -131,19 +170,42 @@ public class LeavesController : ControllerBase
         _context.LeaveRequests.Add(leave);
         await _context.SaveChangesAsync();
 
+        var auditLog = new LeaveAuditLog
+        {
+            LeaveRequestId = leave.Id,
+            RequesterId = user.Id,
+            RequesterName = user.FullName,
+            ActorId = user.Id,
+            ActorName = user.FullName,
+            ActorRole = CurrentRole,
+            Action = AuditAction.Created,
+            OldStatus = null,
+            NewStatus = LeaveStatus.Pending,
+            Description = $"{leave.StartDate:dd.MM.yyyy} - {leave.EndDate:dd.MM.yyyy} tarihleri için izin talebi oluşturuldu: {leave.Reason}",
+            CreatedAt = leave.CreatedAt
+        };
+
+        _context.LeaveAuditLogs.Add(auditLog);
+        await _context.SaveChangesAsync();
+
         // Canli bildirim: Clients.All kesinlikle kullanilmaz, yalnizca yetkili hedeflere gonderilir
+        await _hubContext.Clients.User(user.Id).SendAsync("AuditLogCreated", auditLog);
+
         if (CurrentRole == "Employee")
         {
             if (!string.IsNullOrWhiteSpace(user.ManagerId))
             {
                 await _hubContext.Clients.User(user.ManagerId).SendAsync("LeaveCreated", leave);
+                await _hubContext.Clients.User(user.ManagerId).SendAsync("AuditLogCreated", auditLog);
             }
 
             await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveCreated", leave);
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
         }
         else if (CurrentRole == "Manager")
         {
             await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveCreated", leave);
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
         }
 
         return CreatedAtAction(nameof(GetById), new { id = leave.Id }, leave);
@@ -175,7 +237,33 @@ public class LeavesController : ControllerBase
         if (CurrentRole == "Manager" && requester?.ManagerId != CurrentUserId)
             return Forbid();
 
+        var oldStatus = leave.Status;
         leave.Status = newStatus;
+
+        var actorName = User.FindFirstValue("FullName");
+        if (string.IsNullOrWhiteSpace(actorName))
+        {
+            var actorUser = await _userManager.FindByIdAsync(CurrentUserId);
+            actorName = actorUser?.FullName ?? "Yetkili Kullanıcı";
+        }
+
+        var statusLabel = newStatus == LeaveStatus.Approved ? "onaylandı" : "reddedildi";
+        var auditLog = new LeaveAuditLog
+        {
+            LeaveRequestId = leave.Id,
+            RequesterId = leave.RequesterId,
+            RequesterName = leave.RequesterName,
+            ActorId = CurrentUserId,
+            ActorName = actorName,
+            ActorRole = CurrentRole,
+            Action = newStatus == LeaveStatus.Approved ? AuditAction.Approved : AuditAction.Rejected,
+            OldStatus = oldStatus,
+            NewStatus = newStatus,
+            Description = $"{leave.RequesterName} kullanıcısının #{leave.Id} numaralı izin talebi {statusLabel}.",
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.LeaveAuditLogs.Add(auditLog);
         await _context.SaveChangesAsync();
 
         if (!string.IsNullOrWhiteSpace(requester?.Email))
@@ -188,17 +276,25 @@ public class LeavesController : ControllerBase
                 leave.EndDate);
         }
 
-        // Canli bildirim: talebi acan kullanicinin ekrani aninda guncellenir
+        // Canli bildirim: talebi acan kullanicinin ekrani ve islem gecmisi aninda guncellenir
         await _hubContext.Clients.User(leave.RequesterId).SendAsync("LeaveUpdated", leave);
+        await _hubContext.Clients.User(leave.RequesterId).SendAsync("AuditLogCreated", auditLog);
 
         // Yetki sinirini asmadan ilgili diger yonetici/patron ekranlarini da guncel tut
         if (CurrentRole == "Manager")
         {
+            await _hubContext.Clients.User(CurrentUserId).SendAsync("AuditLogCreated", auditLog);
             await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveUpdated", leave);
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
         }
-        else if (CurrentRole == "Owner" && !string.IsNullOrWhiteSpace(requester?.ManagerId))
+        else if (CurrentRole == "Owner")
         {
-            await _hubContext.Clients.User(requester.ManagerId).SendAsync("LeaveUpdated", leave);
+            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
+            if (!string.IsNullOrWhiteSpace(requester?.ManagerId))
+            {
+                await _hubContext.Clients.User(requester.ManagerId).SendAsync("LeaveUpdated", leave);
+                await _hubContext.Clients.User(requester.ManagerId).SendAsync("AuditLogCreated", auditLog);
+            }
         }
 
         return Ok(leave);

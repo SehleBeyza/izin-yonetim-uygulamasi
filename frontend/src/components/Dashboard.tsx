@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ApiError, approveLeave, getLeaves, rejectLeave } from '../api'
+import { ApiError, approveLeave, getAuditLogs, getLeaves, rejectLeave } from '../api'
 import {
   calculateDays,
+  formatAuditAction,
   formatDate,
   formatDateTime,
   formatRole,
@@ -10,7 +11,7 @@ import {
 } from '../format'
 import { createLeaveHubConnection } from '../realtime'
 import type { RealtimeState } from '../realtime'
-import type { LeaveRequest, LeaveStatus, User } from '../types'
+import type { LeaveAuditLog, LeaveRequest, LeaveStatus, User } from '../types'
 import { LeaveModal } from './LeaveModal'
 
 interface DashboardProps {
@@ -20,24 +21,27 @@ interface DashboardProps {
 }
 
 type StatusFilter = 'All' | LeaveStatus
+type ActiveView = StatusFilter | 'AuditLogs'
 
 interface FeedbackBanner {
   type: 'success' | 'error'
   message: string
 }
 
-const VIEW_TITLES: Record<StatusFilter, string> = {
+const VIEW_TITLES: Record<ActiveView, string> = {
   All: 'Tüm İzin Talepleri',
   Pending: 'Bekleyen Onaylar',
   Approved: 'Onaylanan Talepler',
   Rejected: 'Reddedilen Talepler',
+  AuditLogs: 'İşlem ve Değişiklik Geçmişi',
 }
 
 export function Dashboard({ token, user, onLogout }: DashboardProps) {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([])
+  const [auditLogs, setAuditLogs] = useState<LeaveAuditLog[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
+  const [activeView, setActiveView] = useState<ActiveView>('All')
   const [searchQuery, setSearchQuery] = useState('')
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [actioningId, setActioningId] = useState<number | null>(null)
@@ -46,19 +50,23 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
 
   const canManageLeaves = user.role === 'Owner' || user.role === 'Manager'
 
-  const refreshLeaves = useCallback(async () => {
+  const refreshData = useCallback(async () => {
     setIsLoading(true)
     setLoadError(null)
     try {
-      const data = await getLeaves(token)
-      setLeaves(data)
+      const [leavesData, logsData] = await Promise.all([
+        getLeaves(token),
+        getAuditLogs(token),
+      ])
+      setLeaves(leavesData)
+      setAuditLogs(logsData)
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onLogout()
         return
       }
       setLoadError(
-        err instanceof ApiError ? err.message : 'İzin talepleri yüklenirken hata oluştu.',
+        err instanceof ApiError ? err.message : 'Veriler yüklenirken hata oluştu.',
       )
     } finally {
       setIsLoading(false)
@@ -67,10 +75,11 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
 
   useEffect(() => {
     let active = true
-    getLeaves(token)
-      .then((data) => {
+    Promise.all([getLeaves(token), getAuditLogs(token)])
+      .then(([leavesData, logsData]) => {
         if (!active) return
-        setLeaves(data)
+        setLeaves(leavesData)
+        setAuditLogs(logsData)
         setLoadError(null)
       })
       .catch((err: unknown) => {
@@ -80,7 +89,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
           return
         }
         setLoadError(
-          err instanceof ApiError ? err.message : 'İzin talepleri yüklenirken hata oluştu.',
+          err instanceof ApiError ? err.message : 'Veriler yüklenirken hata oluştu.',
         )
       })
       .finally(() => {
@@ -96,7 +105,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
     let active = true
     const connection = createLeaveHubConnection(token)
 
-    connection.on('LeaveCreated', (created: LeaveRequest) => {
+    connection.on<LeaveRequest>('LeaveCreated', (created) => {
       if (!active) return
       setLeaves((prev) => {
         if (prev.some((item) => item.id === created.id)) {
@@ -104,13 +113,9 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
         }
         return [created, ...prev]
       })
-      setFeedback({
-        type: 'success',
-        message: `Canlı bildirim: ${created.requesterName} yeni bir izin talebi oluşturdu.`,
-      })
     })
 
-    connection.on('LeaveUpdated', (updated: LeaveRequest) => {
+    connection.on<LeaveRequest>('LeaveUpdated', (updated) => {
       if (!active) return
       setLeaves((prev) => {
         const exists = prev.some((item) => item.id === updated.id)
@@ -119,10 +124,26 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
         }
         return prev.map((item) => (item.id === updated.id ? updated : item))
       })
-      setFeedback({
-        type: 'success',
-        message: `Canlı bildirim: #${updated.id} numaralı izin talebi ${formatStatus(updated.status).toLocaleLowerCase('tr-TR')}.`,
+    })
+
+    connection.on<LeaveAuditLog>('AuditLogCreated', (log) => {
+      if (!active) return
+      setAuditLogs((prev) => {
+        if (prev.some((item) => item.id === log.id)) {
+          return prev
+        }
+        return [log, ...prev]
       })
+
+      if (log.actorId !== user.id) {
+        const transition = log.oldStatus
+          ? `${formatStatus(log.oldStatus)} → ${formatStatus(log.newStatus)}`
+          : formatAuditAction(log.action)
+        setFeedback({
+          type: 'success',
+          message: `Canlı bildirim: ${log.actorName} (${formatRole(log.actorRole)}) · #${log.leaveRequestId} (${transition})`,
+        })
+      }
     })
 
     connection.onStateChange((state) => {
@@ -135,7 +156,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
       active = false
       connection.stop()
     }
-  }, [token])
+  }, [token, user.id])
 
   const stats = useMemo(() => {
     let pending = 0
@@ -150,9 +171,10 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
   }, [leaves])
 
   const filteredLeaves = useMemo(() => {
+    if (activeView === 'AuditLogs') return []
     const query = searchQuery.trim().toLocaleLowerCase('tr-TR')
     return leaves.filter((leave) => {
-      if (statusFilter !== 'All' && leave.status !== statusFilter) {
+      if (activeView !== 'All' && leave.status !== activeView) {
         return false
       }
       if (!query) {
@@ -164,7 +186,22 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
         formatRole(leave.requesterRole).toLocaleLowerCase('tr-TR').includes(query)
       )
     })
-  }, [leaves, statusFilter, searchQuery])
+  }, [leaves, activeView, searchQuery])
+
+  const filteredAuditLogs = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase('tr-TR')
+    if (!query) return auditLogs
+    return auditLogs.filter((log) => {
+      return (
+        log.actorName.toLocaleLowerCase('tr-TR').includes(query) ||
+        log.requesterName.toLocaleLowerCase('tr-TR').includes(query) ||
+        log.description.toLocaleLowerCase('tr-TR').includes(query) ||
+        formatRole(log.actorRole).toLocaleLowerCase('tr-TR').includes(query) ||
+        formatAuditAction(log.action).toLocaleLowerCase('tr-TR').includes(query) ||
+        `#${log.leaveRequestId}`.includes(query)
+      )
+    })
+  }, [auditLogs, searchQuery])
 
   async function handleStatusAction(id: number, action: 'approve' | 'reject') {
     setActioningId(id)
@@ -207,7 +244,10 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
         message: `İzin talebiniz (#${created.id}) oluşturuldu ve Patron onayına iletildi.`,
       })
     } else {
-      setLeaves((prev) => [created, ...prev])
+      setLeaves((prev) => {
+        if (prev.some((item) => item.id === created.id)) return prev
+        return [created, ...prev]
+      })
       setFeedback({
         type: 'success',
         message: `İzin talebiniz (#${created.id}) başarıyla oluşturuldu.`,
@@ -216,11 +256,13 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
   }
 
   const scopeDescription =
-    user.role === 'Owner'
-      ? 'Tüm şirket çalışanları ve yöneticilerin izin kayıtları'
-      : user.role === 'Manager'
-        ? 'Bağlı ekibinizdeki personellerin izin kayıtları'
-        : 'Kişisel izin talepleriniz ve onay durumları'
+    activeView === 'AuditLogs'
+      ? 'İzin taleplerinde kimin, ne zaman, hangi değişikliği yaptığının kalıcı kayıtları'
+      : user.role === 'Owner'
+        ? 'Tüm şirket çalışanları ve yöneticilerin izin kayıtları'
+        : user.role === 'Manager'
+          ? 'Bağlı ekibinizdeki personellerin izin kayıtları'
+          : 'Kişisel izin talepleriniz ve onay durumları'
 
   const navItems: { key: StatusFilter; label: string; count: number; highlight?: boolean }[] = [
     { key: 'All', label: 'Tüm Talepler', count: stats.total },
@@ -247,13 +289,13 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
           <nav className="sidebar-nav" aria-label="İzin filtreleri">
             <span className="sidebar-section-label">Görünümler</span>
             {navItems.map((item) => {
-              const isActive = statusFilter === item.key
+              const isActive = activeView === item.key
               return (
                 <button
                   key={item.key}
                   type="button"
                   className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
-                  onClick={() => setStatusFilter(item.key)}
+                  onClick={() => setActiveView(item.key)}
                 >
                   <span className="nav-item-label">{item.label}</span>
                   <span
@@ -266,6 +308,18 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
                 </button>
               )
             })}
+
+            <span className="sidebar-section-label sidebar-section-label--spaced">
+              Denetim
+            </span>
+            <button
+              type="button"
+              className={`nav-item ${activeView === 'AuditLogs' ? 'nav-item--active' : ''}`}
+              onClick={() => setActiveView('AuditLogs')}
+            >
+              <span className="nav-item-label">İşlem Geçmişi</span>
+              <span className="nav-count">{auditLogs.length}</span>
+            </button>
           </nav>
         </div>
 
@@ -314,7 +368,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
       <div className="workspace-main">
         <header className="workspace-header">
           <div>
-            <h1>{VIEW_TITLES[statusFilter]}</h1>
+            <h1>{VIEW_TITLES[activeView]}</h1>
             <p className="workspace-subtitle">{scopeDescription}</p>
           </div>
 
@@ -322,7 +376,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
             <button
               type="button"
               className="btn btn--secondary"
-              onClick={() => void refreshLeaves()}
+              onClick={() => void refreshData()}
               disabled={isLoading}
             >
               {isLoading ? 'Yenileniyor...' : 'Yenile'}
@@ -404,15 +458,21 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
               </svg>
               <input
                 type="search"
-                aria-label="Talep ara"
-                placeholder="Çalışan adı, rol veya izin sebebi ara..."
+                aria-label="Ara"
+                placeholder={
+                  activeView === 'AuditLogs'
+                    ? 'İşlemi yapan, çalışan, #ID veya açıklama ara...'
+                    : 'Çalışan adı, rol veya izin sebebi ara...'
+                }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
 
             <span className="table-meta-count">
-              {filteredLeaves.length} kayıt gösteriliyor
+              {activeView === 'AuditLogs'
+                ? `${filteredAuditLogs.length} işlem kaydı`
+                : `${filteredLeaves.length} kayıt gösteriliyor`}
             </span>
           </div>
 
@@ -423,7 +483,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
               <button
                 type="button"
                 className="btn btn--primary btn--sm"
-                onClick={() => void refreshLeaves()}
+                onClick={() => void refreshData()}
               >
                 Tekrar Dene
               </button>
@@ -431,8 +491,91 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
           ) : isLoading ? (
             <div className="empty-state">
               <div className="spinner" aria-hidden="true" />
-              <p className="empty-text">İzin talepleri yükleniyor...</p>
+              <p className="empty-text">Kayıtlar yükleniyor...</p>
             </div>
+          ) : activeView === 'AuditLogs' ? (
+            filteredAuditLogs.length === 0 ? (
+              <div className="empty-state">
+                <p className="empty-title">İşlem kaydı bulunamadı</p>
+                <p className="empty-text">
+                  Arama kriterine uyan veya henüz kaydedilmiş bir değişiklik bulunmuyor.
+                </p>
+              </div>
+            ) : (
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>İşlemi Yapan</th>
+                      <th>İzin Talebi</th>
+                      <th>Değişiklik</th>
+                      <th>Açıklama</th>
+                      <th>Tarih & Saat</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAuditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td>
+                          <div className="person-cell">
+                            <span
+                              className="avatar-initials avatar-initials--sm"
+                              aria-hidden="true"
+                            >
+                              {getInitials(log.actorName)}
+                            </span>
+                            <div className="person-meta">
+                              <span className="person-name">{log.actorName}</span>
+                              <span className="person-role">
+                                {formatRole(log.actorRole)}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="nowrap">
+                          <div className="person-meta">
+                            <span className="person-name tabular">
+                              #{log.leaveRequestId}
+                            </span>
+                            <span className="person-role">{log.requesterName}</span>
+                          </div>
+                        </td>
+                        <td className="nowrap">
+                          <div className="status-transition">
+                            {log.oldStatus ? (
+                              <>
+                                <span
+                                  className={`status-tag status-tag--${log.oldStatus.toLowerCase()}`}
+                                >
+                                  {formatStatus(log.oldStatus)}
+                                </span>
+                                <span className="transition-arrow" aria-hidden="true">
+                                  →
+                                </span>
+                                <span
+                                  className={`status-tag status-tag--${log.newStatus.toLowerCase()}`}
+                                >
+                                  {formatStatus(log.newStatus)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="status-tag status-tag--pending">
+                                <span className="dot dot--warning" aria-hidden="true" />
+                                {formatAuditAction(log.action)}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="reason-col">{log.description}</td>
+                        <td className="tabular nowrap muted-col">
+                          {formatDateTime(log.createdAt)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           ) : filteredLeaves.length === 0 ? (
             <div className="empty-state">
               <p className="empty-title">Kayıt bulunamadı</p>

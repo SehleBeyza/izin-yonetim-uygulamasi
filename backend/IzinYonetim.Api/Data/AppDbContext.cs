@@ -12,6 +12,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<LeaveRequest> LeaveRequests => Set<LeaveRequest>();
 
+    public DbSet<LeaveAuditLog> LeaveAuditLogs => Set<LeaveAuditLog>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -56,6 +58,56 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(l => l.RequesterId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<LeaveAuditLog>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+
+            entity.Property(a => a.RequesterId)
+                .IsRequired();
+
+            entity.Property(a => a.RequesterName)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(a => a.ActorId)
+                .IsRequired();
+
+            entity.Property(a => a.ActorName)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.Property(a => a.ActorRole)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(a => a.Action)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsRequired();
+
+            entity.Property(a => a.OldStatus)
+                .HasConversion<string>()
+                .HasMaxLength(20);
+
+            entity.Property(a => a.NewStatus)
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsRequired();
+
+            entity.Property(a => a.Description)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.HasOne(a => a.LeaveRequest)
+                .WithMany()
+                .HasForeignKey(a => a.LeaveRequestId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(a => a.CreatedAt);
+            entity.HasIndex(a => a.LeaveRequestId);
+            entity.HasIndex(a => a.RequesterId);
         });
     }
 }

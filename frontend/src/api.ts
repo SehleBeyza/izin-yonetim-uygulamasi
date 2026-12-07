@@ -1,5 +1,6 @@
 import type {
   CreateLeavePayload,
+  LeaveAuditLog,
   LeaveRequest,
   LoginResponse,
   User,
@@ -96,6 +97,10 @@ export function getMe(token: string): Promise<User> {
 
 export function getLeaves(token: string): Promise<LeaveRequest[]> {
   return request<LeaveRequest[]>('/api/leaves', { token })
+}
+
+export function getAuditLogs(token: string): Promise<LeaveAuditLog[]> {
+  return request<LeaveAuditLog[]>('/api/leaves/audit-logs', { token })
 }
 
 export function createLeave(

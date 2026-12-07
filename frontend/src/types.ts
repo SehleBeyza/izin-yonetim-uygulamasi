@@ -2,6 +2,23 @@ export type UserRole = 'Owner' | 'Manager' | 'Employee'
 
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected'
 
+export type AuditAction = 'Created' | 'Approved' | 'Rejected'
+
+export interface LeaveAuditLog {
+  id: number
+  leaveRequestId: number
+  requesterId: string
+  requesterName: string
+  actorId: string
+  actorName: string
+  actorRole: UserRole | string
+  action: AuditAction
+  oldStatus: LeaveStatus | null
+  newStatus: LeaveStatus
+  description: string
+  createdAt: string
+}
+
 export interface User {
   id: string
   fullName: string

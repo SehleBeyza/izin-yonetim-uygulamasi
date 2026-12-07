@@ -605,6 +605,10 @@
   color: var(--text-muted);
 }
 
+.sidebar-section-label--spaced {
+  margin-top: 14px;
+}
+
 .nav-item {
   width: 100%;
   border: 1px solid transparent;
@@ -980,6 +984,17 @@
   background: var(--danger-bg);
   border-color: var(--danger-border);
   color: var(--danger);
+}
+
+.status-transition {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.transition-arrow {
+  color: var(--text-muted);
+  font-weight: 600;
 }
 
 .col-actions {

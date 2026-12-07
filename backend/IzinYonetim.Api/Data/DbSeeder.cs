@@ -133,6 +133,85 @@ public static class DbSeeder
 
             logger.LogInformation("{Count} adet mock izin talebi veritabanina eklendi.", leaveRequests.Count);
         }
+
+        // Audit log tablosu bossa mevcut izin talepleri icin baslangic islem gecmisi olustur
+        if (!await context.LeaveAuditLogs.AnyAsync())
+        {
+            var allUsers = await userManager.Users.ToDictionaryAsync(u => u.Id);
+            var owner = (await userManager.GetUsersInRoleAsync("Owner")).FirstOrDefault();
+            var existingLeaves = await context.LeaveRequests
+                .OrderBy(l => l.CreatedAt)
+                .ToListAsync();
+
+            var auditLogs = new List<LeaveAuditLog>();
+            foreach (var leave in existingLeaves)
+            {
+                auditLogs.Add(new LeaveAuditLog
+                {
+                    LeaveRequestId = leave.Id,
+                    RequesterId = leave.RequesterId,
+                    RequesterName = leave.RequesterName,
+                    ActorId = leave.RequesterId,
+                    ActorName = leave.RequesterName,
+                    ActorRole = leave.RequesterRole,
+                    Action = AuditAction.Created,
+                    OldStatus = null,
+                    NewStatus = LeaveStatus.Pending,
+                    Description = $"{leave.StartDate:dd.MM.yyyy} - {leave.EndDate:dd.MM.yyyy} tarihleri için izin talebi oluşturuldu.",
+                    CreatedAt = leave.CreatedAt
+                });
+
+                if (leave.Status != LeaveStatus.Pending)
+                {
+                    ApplicationUser? reviewer = null;
+                    var reviewerRole = "Owner";
+
+                    if (leave.RequesterRole == "Employee"
+                        && allUsers.TryGetValue(leave.RequesterId, out var reqUser)
+                        && !string.IsNullOrWhiteSpace(reqUser.ManagerId)
+                        && allUsers.TryGetValue(reqUser.ManagerId, out var mgr))
+                    {
+                        reviewer = mgr;
+                        reviewerRole = "Manager";
+                    }
+                    else
+                    {
+                        reviewer = owner;
+                        reviewerRole = "Owner";
+                    }
+
+                    if (reviewer is not null)
+                    {
+                        var action = leave.Status == LeaveStatus.Approved
+                            ? AuditAction.Approved
+                            : AuditAction.Rejected;
+                        var statusText = leave.Status == LeaveStatus.Approved ? "onaylandı" : "reddedildi";
+
+                        auditLogs.Add(new LeaveAuditLog
+                        {
+                            LeaveRequestId = leave.Id,
+                            RequesterId = leave.RequesterId,
+                            RequesterName = leave.RequesterName,
+                            ActorId = reviewer.Id,
+                            ActorName = reviewer.FullName,
+                            ActorRole = reviewerRole,
+                            Action = action,
+                            OldStatus = LeaveStatus.Pending,
+                            NewStatus = leave.Status,
+                            Description = $"{leave.RequesterName} kullanıcısının #{leave.Id} numaralı izin talebi {statusText}.",
+                            CreatedAt = DateTime.SpecifyKind(leave.CreatedAt.AddHours(2), DateTimeKind.Utc)
+                        });
+                    }
+                }
+            }
+
+            if (auditLogs.Count > 0)
+            {
+                context.LeaveAuditLogs.AddRange(auditLogs);
+                await context.SaveChangesAsync();
+                logger.LogInformation("{Count} adet baslangic audit log kaydi eklendi.", auditLogs.Count);
+            }
+        }
     }
 
     private static async Task<ApplicationUser> CreateUserAsync(

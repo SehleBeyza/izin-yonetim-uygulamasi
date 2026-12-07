@@ -1,4 +1,4 @@
-import type { LeaveStatus } from './types'
+import type { AuditAction, LeaveStatus } from './types'
 
 export function formatRole(role: string): string {
   switch (role) {
@@ -17,6 +17,17 @@ export function formatStatus(status: LeaveStatus): string {
   switch (status) {
     case 'Pending':
       return 'Bekliyor'
+    case 'Approved':
+      return 'Onaylandı'
+    case 'Rejected':
+      return 'Reddedildi'
+  }
+}
+
+export function formatAuditAction(action: AuditAction): string {
+  switch (action) {
+    case 'Created':
+      return 'Talep Oluşturuldu'
     case 'Approved':
       return 'Onaylandı'
     case 'Rejected':
