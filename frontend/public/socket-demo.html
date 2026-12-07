@@ -1,0 +1,941 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Canlı SignalR (WebSocket / TCP) Çift Oturum Demosu — İzin Yönetim</title>
+    <style>
+      :root {
+        --bg: #fbf9f5;
+        --surface: #ffffff;
+        --subtle: #f5f0e6;
+        --border: #e8e0d2;
+        --border-strong: #d4c7b3;
+        --text: #1f1a14;
+        --text-sec: #5c5043;
+        --muted: #8a7d6d;
+        --coffee: #4a3525;
+        --coffee-hover: #38271b;
+        --yellow: #f6dc84;
+        --yellow-soft: #fdf4d4;
+        --yellow-border: #e6c665;
+        --yellow-text: #59410b;
+        --ok: #1e6b43;
+        --ok-dot: #228852;
+        --ok-bg: #eef7f1;
+        --ok-border: #cde6d5;
+        --warn: #8c5a0b;
+        --warn-bg: #fcf5de;
+        --warn-border: #ebd48c;
+        --err: #9b2626;
+        --err-dot: #c93b3b;
+        --err-bg: #fdf1f1;
+        --err-border: #ecc8c8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13.5px;
+        line-height: 1.45;
+      }
+
+      .topbar {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        background: var(--coffee);
+        color: #fffdf8;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+      }
+
+      .brand-mark::after {
+        content: '';
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--yellow);
+        position: absolute;
+        top: 5px;
+        right: 5px;
+      }
+
+      .brand h1 {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: -0.01em;
+      }
+
+      .brand p {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .top-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        border: 1px solid transparent;
+        border-radius: 8px;
+        padding: 8px 13px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--coffee);
+        color: #fffdf8;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--coffee-hover);
+      }
+
+      .btn-secondary {
+        background: var(--surface);
+        border-color: var(--border-strong);
+        color: var(--text);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--subtle);
+      }
+
+      .btn-approve {
+        background: var(--ok-bg);
+        border-color: var(--ok-border);
+        color: var(--ok);
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+
+      .btn-reject {
+        background: var(--err-bg);
+        border-color: var(--err-border);
+        color: var(--err);
+        padding: 4px 9px;
+        font-size: 12px;
+      }
+
+      .container {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 20px 24px 36px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .split-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .session-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .session-header {
+        background: var(--subtle);
+        border-bottom: 1px solid var(--border);
+        padding: 14px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .session-title {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .session-title strong {
+        font-size: 14.5px;
+      }
+
+      .session-title span {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .ws-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+      }
+
+      .dot-on {
+        background: var(--ok-dot);
+      }
+
+      .dot-off {
+        background: var(--err-dot);
+      }
+
+      .dot-wait {
+        background: #d99b1e;
+      }
+
+      .session-body {
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .form-box {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      label {
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--text-sec);
+        margin-bottom: 4px;
+      }
+
+      input[type='date'],
+      input[type='text'] {
+        width: 100%;
+        border: 1px solid var(--border-strong);
+        border-radius: 7px;
+        padding: 7px 10px;
+        font-size: 13px;
+        background: var(--surface);
+        color: var(--text);
+      }
+
+      .notif-banner {
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: var(--yellow-soft);
+        border: 1px solid var(--yellow-border);
+        color: var(--yellow-text);
+        font-size: 12.5px;
+        font-weight: 600;
+        min-height: 40px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        transition: transform 0.15s ease;
+      }
+
+      .notif-banner.flash {
+        animation: pulseHighlight 0.9s ease;
+      }
+
+      @keyframes pulseHighlight {
+        0% {
+          background: var(--yellow);
+          transform: scale(1.01);
+        }
+        100% {
+          background: var(--yellow-soft);
+          transform: scale(1);
+        }
+      }
+
+      .section-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+
+      .leave-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        max-height: 310px;
+        overflow-y: auto;
+      }
+
+      .leave-item {
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 10px 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        background: var(--surface);
+      }
+
+      .leave-item.new-flash {
+        animation: rowHighlight 1.4s ease;
+      }
+
+      @keyframes rowHighlight {
+        0% {
+          background: var(--yellow-soft);
+          border-color: var(--yellow-border);
+        }
+        100% {
+          background: var(--surface);
+          border-color: var(--border);
+        }
+      }
+
+      .leave-info {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .leave-info strong {
+        font-size: 13px;
+      }
+
+      .leave-info small {
+        color: var(--muted);
+        font-size: 11.5px;
+      }
+
+      .leave-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .status-tag {
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 11.5px;
+        font-weight: 600;
+        border: 1px solid transparent;
+      }
+
+      .status-Pending {
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+        color: var(--warn);
+      }
+
+      .status-Approved {
+        background: var(--ok-bg);
+        border-color: var(--ok-border);
+        color: var(--ok);
+      }
+
+      .status-Rejected {
+        background: var(--err-bg);
+        border-color: var(--err-border);
+        color: var(--err);
+      }
+
+      /* Isolation & Wire Log Panel */
+      .bottom-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+
+      .isolation-bar {
+        background: var(--subtle);
+        border-bottom: 1px solid var(--border);
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 12.5px;
+      }
+
+      .wire-log {
+        margin: 0;
+        padding: 12px 16px;
+        background: #1f1a14;
+        color: #f6efe2;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+        max-height: 220px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .log-line {
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .log-time {
+        color: #a99b87;
+      }
+
+      .log-emp {
+        color: #f6dc84;
+        font-weight: 600;
+      }
+
+      .log-mgr {
+        color: #86efac;
+        font-weight: 600;
+      }
+
+      .log-mgr2 {
+        color: #fda4af;
+        font-weight: 600;
+      }
+
+      @media (max-width: 900px) {
+        .split-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">İY</span>
+        <div>
+          <h1>Canlı SignalR (WebSocket / TCP) — Çift Oturum Test Ekranı</h1>
+          <p>Sol: Personel 1 · Sağ: 1. Müdür — F5 yapmadan gerçek zamanlı çift yönlü bildirim</p>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <button id="btn-connect-all" type="button" class="btn btn-primary">
+          Oturumları Yeniden Bağla
+        </button>
+        <button id="btn-clear-log" type="button" class="btn btn-secondary">
+          Logları Temizle
+        </button>
+        <a href="/" class="btn btn-secondary">← Ana Uygulama</a>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="split-grid">
+        <!-- SOL OTURUM: PERSONEL 1 -->
+        <article class="session-card">
+          <div class="session-header">
+            <div class="session-title">
+              <strong id="emp-name">Personel 1 (Yükleniyor...)</strong>
+              <span>personel1@sirket.com · Rol: Personel (1. Müdür'e bağlı)</span>
+            </div>
+            <span class="ws-badge">
+              <span id="emp-dot" class="dot dot-wait"></span>
+              <span id="emp-ws-status">Bağlanıyor...</span>
+            </span>
+          </div>
+
+          <div class="session-body">
+            <div id="emp-notif" class="notif-banner">
+              <span>Müdür onay/red verdiğinde canlı bildirim burada anında görünecek.</span>
+            </div>
+
+            <form id="emp-leave-form" class="form-box">
+              <div class="form-row">
+                <div>
+                  <label for="start-date">Başlangıç Tarihi</label>
+                  <input id="start-date" type="date" required />
+                </div>
+                <div>
+                  <label for="end-date">Bitiş Tarihi</label>
+                  <input id="end-date" type="date" required />
+                </div>
+              </div>
+              <div>
+                <label for="leave-reason">İzin Sebebi</label>
+                <input
+                  id="leave-reason"
+                  type="text"
+                  value="Canlı WebSocket soket testi — yıllık izin talebi"
+                  maxlength="500"
+                  required
+                />
+              </div>
+              <button id="btn-send-leave" type="submit" class="btn btn-primary">
+                + Yeni İzin Talebi Gönder (POST → SignalR)
+              </button>
+            </form>
+
+            <div class="section-heading">
+              <span>Personel 1 İzin Talepleri</span>
+              <span id="emp-count">0 kayıt</span>
+            </div>
+            <div id="emp-leaves" class="leave-list"></div>
+          </div>
+        </article>
+
+        <!-- SAĞ OTURUM: 1. MÜDÜR -->
+        <article class="session-card">
+          <div class="session-header">
+            <div class="session-title">
+              <strong id="mgr-name">1. Müdür (Yükleniyor...)</strong>
+              <span>mudur1@sirket.com · Rol: Müdür (Personel 1–5 yöneticisi)</span>
+            </div>
+            <span class="ws-badge">
+              <span id="mgr-dot" class="dot dot-wait"></span>
+              <span id="mgr-ws-status">Bağlanıyor...</span>
+            </span>
+          </div>
+
+          <div class="session-body">
+            <div id="mgr-notif" class="notif-banner">
+              <span>Soldan Personel 1 talep gönderdiğinde F5 olmadan burada anında düşecek.</span>
+            </div>
+
+            <div class="section-heading">
+              <span>1. Müdür Ekip Talepleri (Canlı Onay / Red)</span>
+              <span id="mgr-count">0 kayıt</span>
+            </div>
+            <div id="mgr-leaves" class="leave-list"></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ALT PANEL: YETKİ İZOLASYONU + CANLI TCP/WEBSOCKET PROTOKOL LOGU -->
+      <section class="bottom-panel">
+        <div class="isolation-bar">
+          <div>
+            <strong>Güvenlik / İzolasyon Kanıtı (2. Müdür — <code>mudur2@sirket.com</code>):</strong>
+            <span id="mgr2-status">Bağlanıyor...</span>
+          </div>
+          <div>
+            Personel 1 işleminde 2. Müdür'e düşen bildirim sayısı:
+            <strong id="mgr2-received">0</strong>
+            <span>(Clients.All kullanılmadığı için 0 kalmalıdır)</span>
+          </div>
+        </div>
+        <div id="wire-log" class="wire-log"></div>
+      </section>
+    </main>
+
+    <script>
+      const API_BASE = 'http://localhost:5251'
+      const WS_BASE = 'ws://localhost:5251'
+      const RS = '\u001e'
+
+      const state = {
+        emp: { token: null, user: null, ws: null, leaves: [] },
+        mgr: { token: null, user: null, ws: null, leaves: [] },
+        mgr2: { token: null, user: null, ws: null, receivedCount: 0 },
+      }
+
+      const statusLabels = {
+        Pending: 'Bekliyor',
+        Approved: 'Onaylandı',
+        Rejected: 'Reddedildi',
+      }
+
+      function nowTime() {
+        const d = new Date()
+        return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0')
+      }
+
+      function addWireLog(tagClass, tagName, text) {
+        const box = document.getElementById('wire-log')
+        const line = document.createElement('div')
+        line.className = 'log-line'
+        line.innerHTML = `<span class="log-time">[${nowTime()}]</span> <span class="${tagClass}">[${tagName}]</span> ${escapeHtml(text)}`
+        box.prepend(line)
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+      }
+
+      function formatDate(iso) {
+        const d = new Date(iso)
+        if (Number.isNaN(d.getTime())) return iso
+        return new Intl.DateTimeFormat('tr-TR', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(d)
+      }
+
+      function flashBanner(elementId, message) {
+        const el = document.getElementById(elementId)
+        el.textContent = message
+        el.classList.remove('flash')
+        void el.offsetWidth
+        el.classList.add('flash')
+      }
+
+      function setBadge(prefix, connected, text) {
+        const dot = document.getElementById(`${prefix}-dot`)
+        const label = document.getElementById(`${prefix}-ws-status`)
+        if (dot) {
+          dot.className = 'dot ' + (connected ? 'dot-on' : 'dot-off')
+        }
+        if (label) {
+          label.textContent = text
+        }
+      }
+
+      function renderEmployeeLeaves(highlightId = null) {
+        const list = document.getElementById('emp-leaves')
+        document.getElementById('emp-count').textContent = `${state.emp.leaves.length} kayıt`
+        list.innerHTML = ''
+
+        for (const item of state.emp.leaves.slice(0, 8)) {
+          const div = document.createElement('div')
+          div.className = 'leave-item' + (item.id === highlightId ? ' new-flash' : '')
+          div.innerHTML = `
+            <div class="leave-info">
+              <strong>#${item.id} · ${escapeHtml(item.reason)}</strong>
+              <small>${formatDate(item.startDate)} – ${formatDate(item.endDate)}</small>
+            </div>
+            <div class="leave-right">
+              <span class="status-tag status-${item.status}">${statusLabels[item.status] || item.status}</span>
+            </div>
+          `
+          list.appendChild(div)
+        }
+      }
+
+      function renderManagerLeaves(highlightId = null) {
+        const list = document.getElementById('mgr-leaves')
+        document.getElementById('mgr-count').textContent = `${state.mgr.leaves.length} kayıt`
+        list.innerHTML = ''
+
+        for (const item of state.mgr.leaves.slice(0, 8)) {
+          const div = document.createElement('div')
+          div.className = 'leave-item' + (item.id === highlightId ? ' new-flash' : '')
+          div.innerHTML = `
+            <div class="leave-info">
+              <strong>#${item.id} · ${escapeHtml(item.requesterName)}</strong>
+              <small>${formatDate(item.startDate)} – ${formatDate(item.endDate)} · ${escapeHtml(item.reason)}</small>
+            </div>
+            <div class="leave-right">
+              <span class="status-tag status-${item.status}">${statusLabels[item.status] || item.status}</span>
+              <button type="button" class="btn btn-approve" ${item.status === 'Approved' ? 'disabled' : ''} data-action="approve" data-id="${item.id}">Onayla</button>
+              <button type="button" class="btn btn-reject" ${item.status === 'Rejected' ? 'disabled' : ''} data-action="reject" data-id="${item.id}">Reddet</button>
+            </div>
+          `
+          list.appendChild(div)
+        }
+      }
+
+      async function loginAccount(email) {
+        const res = await fetch(`${API_BASE}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: 'Sifre123!' }),
+        })
+        if (!res.ok) throw new Error(`Login hatası (${email}): HTTP ${res.status}`)
+        return await res.json()
+      }
+
+      async function fetchLeaves(token) {
+        const res = await fetch(`${API_BASE}/api/leaves`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!res.ok) throw new Error(`Liste hatası: HTTP ${res.status}`)
+        return await res.json()
+      }
+
+      async function openSignalRSession(key, tagClass, tagName, token, onEvent) {
+        if (state[key].ws) {
+          state[key].ws.close()
+          state[key].ws = null
+        }
+
+        const negRes = await fetch(`${API_BASE}/hubs/leaves/negotiate?negotiateVersion=1`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        if (!negRes.ok) throw new Error(`Negotiate hatası: HTTP ${negRes.status}`)
+        const neg = await negRes.json()
+        const connToken = neg.connectionToken || neg.connectionId
+        addWireLog(tagClass, tagName, `POST /hubs/leaves/negotiate → 200 OK (WebSockets hazır)`)
+
+        const wsUrl = `${WS_BASE}/hubs/leaves?id=${encodeURIComponent(connToken)}&access_token=${encodeURIComponent(token)}`
+        const ws = new WebSocket(wsUrl)
+        state[key].ws = ws
+
+        let handshakeDone = false
+        ws.addEventListener('open', () => {
+          ws.send(JSON.stringify({ protocol: 'json', version: 1 }) + RS)
+          addWireLog(tagClass, tagName, `TCP/WebSocket açıldı → SignalR JSON el sıkışması gönderildi`)
+        })
+
+        ws.addEventListener('message', (ev) => {
+          if (typeof ev.data !== 'string') return
+          const frames = ev.data.split(RS).filter(Boolean)
+          for (const frame of frames) {
+            const msg = JSON.parse(frame)
+            if (!handshakeDone) {
+              handshakeDone = true
+              addWireLog(tagClass, tagName, `SignalR el sıkışması tamamlandı ← ${frame}`)
+              if (key === 'emp' || key === 'mgr') {
+                setBadge(key, true, 'WebSocket Bağlı')
+              } else {
+                document.getElementById('mgr2-status').textContent = 'WebSocket Bağlı (dinlemede)'
+              }
+              continue
+            }
+
+            if (msg.type === 6) {
+              ws.send(JSON.stringify({ type: 6 }) + RS)
+              continue
+            }
+
+            if (msg.type === 1 && msg.target) {
+              const payload = msg.arguments?.[0]
+              addWireLog(
+                tagClass,
+                tagName,
+                `⬇ CANLI SİNYAL "${msg.target}" → ${JSON.stringify(payload).slice(0, 140)}...`,
+              )
+              onEvent(msg.target, payload)
+            }
+          }
+        })
+
+        ws.addEventListener('close', () => {
+          if (key === 'emp' || key === 'mgr') {
+            setBadge(key, false, 'Bağlantı Kapalı')
+          } else {
+            document.getElementById('mgr2-status').textContent = 'Bağlantı Kapalı'
+          }
+        })
+      }
+
+      async function startAllSessions() {
+        try {
+          addWireLog('log-emp', 'Sistem', 'Personel 1, 1. Müdür ve 2. Müdür oturumları başlatılıyor...')
+
+          const [empAuth, mgrAuth, mgr2Auth] = await Promise.all([
+            loginAccount('personel1@sirket.com'),
+            loginAccount('mudur1@sirket.com'),
+            loginAccount('mudur2@sirket.com'),
+          ])
+
+          state.emp.token = empAuth.token
+          state.emp.user = empAuth.user
+          state.mgr.token = mgrAuth.token
+          state.mgr.user = mgrAuth.user
+          state.mgr2.token = mgr2Auth.token
+          state.mgr2.user = mgr2Auth.user
+
+          document.getElementById('emp-name').textContent = `${empAuth.user.fullName} (Personel 1)`
+          document.getElementById('mgr-name').textContent = `${mgrAuth.user.fullName} (1. Müdür)`
+
+          const [empLeaves, mgrLeaves] = await Promise.all([
+            fetchLeaves(empAuth.token),
+            fetchLeaves(mgrAuth.token),
+          ])
+
+          state.emp.leaves = empLeaves
+          state.mgr.leaves = mgrLeaves
+          renderEmployeeLeaves()
+          renderManagerLeaves()
+
+          await Promise.all([
+            openSignalRSession('emp', 'log-emp', 'Personel 1', empAuth.token, (target, payload) => {
+              if (target === 'LeaveUpdated' && payload) {
+                const idx = state.emp.leaves.findIndex((x) => x.id === payload.id)
+                if (idx >= 0) state.emp.leaves[idx] = payload
+                else state.emp.leaves.unshift(payload)
+                renderEmployeeLeaves(payload.id)
+                flashBanner(
+                  'emp-notif',
+                  `⚡ CANLI BİLDİRİM: #${payload.id} numaralı izniniz "${statusLabels[payload.status] || payload.status}" oldu!`,
+                )
+              }
+            }),
+            openSignalRSession('mgr', 'log-mgr', '1. Müdür', mgrAuth.token, (target, payload) => {
+              if (target === 'LeaveCreated' && payload) {
+                if (!state.mgr.leaves.some((x) => x.id === payload.id)) {
+                  state.mgr.leaves.unshift(payload)
+                }
+                renderManagerLeaves(payload.id)
+                flashBanner(
+                  'mgr-notif',
+                  `⚡ YENİ İZİN TALEBİ: ${payload.requesterName} (#${payload.id}) — "${payload.reason}"`,
+                )
+              } else if (target === 'LeaveUpdated' && payload) {
+                const idx = state.mgr.leaves.findIndex((x) => x.id === payload.id)
+                if (idx >= 0) state.mgr.leaves[idx] = payload
+                renderManagerLeaves(payload.id)
+              }
+            }),
+            openSignalRSession('mgr2', 'log-mgr2', '2. Müdür', mgr2Auth.token, (target) => {
+              if (target === 'LeaveCreated' || target === 'LeaveUpdated') {
+                state.mgr2.receivedCount += 1
+                document.getElementById('mgr2-received').textContent = String(state.mgr2.receivedCount)
+              }
+            }),
+          ])
+        } catch (err) {
+          addWireLog('log-mgr2', 'HATA', err.message || String(err))
+        }
+      }
+
+      // Personel 1 yeni izin gonderimi
+      document.getElementById('emp-leave-form').addEventListener('submit', async (e) => {
+        e.preventDefault()
+        const btn = document.getElementById('btn-send-leave')
+        btn.disabled = true
+        try {
+          const startDate = document.getElementById('start-date').value
+          const endDate = document.getElementById('end-date').value
+          const reason = document.getElementById('leave-reason').value.trim()
+
+          addWireLog('log-emp', 'Personel 1', `POST /api/leaves gönderiliyor (${startDate} → ${endDate})...`)
+          const res = await fetch(`${API_BASE}/api/leaves`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${state.emp.token}`,
+            },
+            body: JSON.stringify({ startDate, endDate, reason }),
+          })
+          if (!res.ok) throw new Error(`İzin oluşturulamadı (HTTP ${res.status})`)
+          const created = await res.json()
+          state.emp.leaves.unshift(created)
+          renderEmployeeLeaves(created.id)
+          flashBanner('emp-notif', `Talep #${created.id} gönderildi (Bekliyor). 1. Müdür'ün ekranına anlık sinyal gitti!`)
+        } catch (err) {
+          flashBanner('emp-notif', `Hata: ${err.message}`)
+        } finally {
+          btn.disabled = false
+        }
+      })
+
+      // 1. Mudur Onayla / Reddet butonlari
+      document.getElementById('mgr-leaves').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]')
+        if (!btn) return
+        const id = Number(btn.dataset.id)
+        const action = btn.dataset.action
+        btn.disabled = true
+        try {
+          addWireLog('log-mgr', '1. Müdür', `PUT /api/leaves/${id}/${action} gönderiliyor...`)
+          const res = await fetch(`${API_BASE}/api/leaves/${id}/${action}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${state.mgr.token}` },
+          })
+          if (!res.ok) throw new Error(`İşlem başarısız (HTTP ${res.status})`)
+          const updated = await res.json()
+          const idx = state.mgr.leaves.findIndex((x) => x.id === updated.id)
+          if (idx >= 0) state.mgr.leaves[idx] = updated
+          renderManagerLeaves(updated.id)
+          flashBanner(
+            'mgr-notif',
+            `#${updated.id} ${action === 'approve' ? 'onaylandı' : 'reddedildi'} → Personel 1'in ekranına anlık sinyal + RabbitMQ mail işi yollandı!`,
+          )
+        } catch (err) {
+          flashBanner('mgr-notif', `Hata: ${err.message}`)
+        } finally {
+          btn.disabled = false
+        }
+      })
+
+      document.getElementById('btn-connect-all').addEventListener('click', () => {
+        void startAllSessions()
+      })
+
+      document.getElementById('btn-clear-log').addEventListener('click', () => {
+        document.getElementById('wire-log').innerHTML = ''
+      })
+
+      // Varsayilan tarihler (bugun ve 2 gun sonrasi)
+      const today = new Date()
+      const twoDaysLater = new Date(today.getTime() + 2 * 86400000)
+      document.getElementById('start-date').value = today.toISOString().slice(0, 10)
+      document.getElementById('end-date').value = twoDaysLater.toISOString().slice(0, 10)
+
+      void startAllSessions()
+    </script>
+  </body>
+</html>
