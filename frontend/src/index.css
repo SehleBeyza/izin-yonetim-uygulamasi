@@ -1,34 +1,55 @@
+/* ==========================================================================
+   Kurumsal Tasarım Tokenları — Pastel Sarı & Espresso Kahve
+   Sade, düz yüzeyler, ince çizgiler ve yüksek okunabilirlik.
+   ========================================================================== */
 :root {
-  --bg: #faf4e6;
-  --surface: #fffdf9;
-  --surface-subtle: #f5ebd8;
-  --border: #e6d6bc;
-  --border-strong: #cfb895;
-  --text: #423121;
-  --text-muted: #7e664f;
-  --primary: #f5d46e;
-  --primary-hover: #ecc34d;
-  --primary-border: #cfa032;
-  --primary-text: #3e2d1b;
-  --primary-soft: #fdf1c8;
-  --coffee: #8c6239;
-  --coffee-hover: #75502d;
-  --coffee-soft: #f2e4cf;
-  --coffee-border: #c9ae89;
-  --success: #1f6a44;
-  --success-bg: #ebf8ef;
-  --success-border: #b3dfc3;
-  --warning: #8f5b0c;
-  --warning-bg: #fef3c7;
-  --warning-border: #f2d074;
+  --bg: #fbf9f5;
+  --surface: #ffffff;
+  --surface-subtle: #f5f0e6;
+  --surface-hover: #faf6ee;
+
+  --border: #e8e0d2;
+  --border-strong: #d4c7b3;
+
+  --text: #1f1a14;
+  --text-secondary: #5c5043;
+  --text-muted: #8a7d6d;
+
+  /* Kurumsal Kahve (ana aksiyonlar) */
+  --coffee: #4a3525;
+  --coffee-hover: #38271b;
+  --coffee-soft: #f2ebe0;
+
+  /* Pastel Sarı (marka vurgusu & seçili durumlar) */
+  --yellow: #f6dc84;
+  --yellow-soft: #fdf4d4;
+  --yellow-border: #e6c665;
+  --yellow-text: #59410b;
+
+  /* Sakin durum renkleri */
+  --success: #1e6b43;
+  --success-dot: #228852;
+  --success-bg: #eef7f1;
+  --success-border: #cde6d5;
+
+  --warning: #8c5a0b;
+  --warning-dot: #c98a18;
+  --warning-bg: #fcf5de;
+  --warning-border: #ebd48c;
+
   --danger: #9b2626;
-  --danger-bg: #fdeeee;
-  --danger-border: #f3bcbc;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --shadow-sm: 0 2px 6px rgba(92, 65, 36, 0.07);
-  --shadow-md: 0 12px 28px rgba(92, 65, 36, 0.11);
+  --danger-dot: #c93b3b;
+  --danger-bg: #fdf1f1;
+  --danger-border: #ecc8c8;
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+
+  --shadow-xs: 0 1px 2px rgba(31, 26, 20, 0.04);
+  --shadow-sm: 0 2px 8px rgba(31, 26, 20, 0.05);
+  --shadow-modal: 0 16px 40px rgba(31, 26, 20, 0.14);
 }
 
 *,
@@ -54,6 +75,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 #root {
@@ -69,10 +91,10 @@ textarea {
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  background: var(--primary-soft);
+  background: var(--surface-subtle);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 1px 6px;
-  font-size: 0.9em;
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
   color: var(--coffee);
 }

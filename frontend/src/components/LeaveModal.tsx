@@ -94,8 +94,8 @@ export function LeaveModal({ token, userRole, onClose, onCreated }: LeaveModalPr
             <h2 id="leave-modal-title">Yeni İzin Talebi</h2>
             <p className="modal-subtitle">
               {userRole === 'Manager'
-                ? 'Oluşturduğunuz talep Patron (Owner) onayına iletilir.'
-                : 'Talebiniz oluşturulduğunda Bekliyor durumunda kaydedilir.'}
+                ? 'Talebiniz oluşturulduğunda Patron onayına düşecektir.'
+                : 'Tarih aralığını ve izin sebebinizi belirtin.'}
             </p>
           </div>
           <button
@@ -111,7 +111,7 @@ export function LeaveModal({ token, userRole, onClose, onCreated }: LeaveModalPr
 
         <form className="modal-form" onSubmit={handleSubmit}>
           <div className="date-grid">
-            <div className="form-field">
+            <div className="field">
               <label htmlFor="leave-start-date">Başlangıç Tarihi</label>
               <input
                 id="leave-start-date"
@@ -129,7 +129,7 @@ export function LeaveModal({ token, userRole, onClose, onCreated }: LeaveModalPr
               />
             </div>
 
-            <div className="form-field">
+            <div className="field">
               <label htmlFor="leave-end-date">Bitiş Tarihi</label>
               <input
                 id="leave-end-date"
@@ -144,15 +144,16 @@ export function LeaveModal({ token, userRole, onClose, onCreated }: LeaveModalPr
           </div>
 
           {dayCount > 0 && (
-            <div className="day-summary">
-              Seçilen süre: <strong>{dayCount} gün</strong>
+            <div className="duration-callout">
+              <span>Toplam izin süresi</span>
+              <strong className="tabular">{dayCount} gün</strong>
             </div>
           )}
 
-          <div className="form-field">
-            <div className="label-row">
+          <div className="field">
+            <div className="field-label-row">
               <label htmlFor="leave-reason">İzin Sebebi</label>
-              <span className="char-count">{reason.length} / 500</span>
+              <span className="char-count tabular">{reason.length} / 500</span>
             </div>
             <textarea
               id="leave-reason"
@@ -182,7 +183,7 @@ export function LeaveModal({ token, userRole, onClose, onCreated }: LeaveModalPr
               Vazgeç
             </button>
             <button type="submit" className="btn btn--primary" disabled={isSubmitting}>
-              {isSubmitting ? 'Gönderiliyor...' : 'Talebi Gönder'}
+              {isSubmitting ? 'Kaydediliyor...' : 'Talebi Oluştur'}
             </button>
           </div>
         </form>

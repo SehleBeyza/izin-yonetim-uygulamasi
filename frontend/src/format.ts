@@ -24,6 +24,13 @@ export function formatStatus(status: LeaveStatus): string {
   }
 }
 
+export function getInitials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'İY'
+  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase('tr-TR')
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toLocaleUpperCase('tr-TR')
+}
+
 export function formatDate(isoString: string): string {
   const date = new Date(isoString)
   if (Number.isNaN(date.getTime())) {

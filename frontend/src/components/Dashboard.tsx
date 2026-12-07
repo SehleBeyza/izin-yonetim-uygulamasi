@@ -6,6 +6,7 @@ import {
   formatDateTime,
   formatRole,
   formatStatus,
+  getInitials,
 } from '../format'
 import type { LeaveRequest, LeaveStatus, User } from '../types'
 import { LeaveModal } from './LeaveModal'
@@ -21,6 +22,13 @@ type StatusFilter = 'All' | LeaveStatus
 interface FeedbackBanner {
   type: 'success' | 'error'
   message: string
+}
+
+const VIEW_TITLES: Record<StatusFilter, string> = {
+  All: 'Tüm İzin Talepleri',
+  Pending: 'Bekleyen Onaylar',
+  Approved: 'Onaylanan Talepler',
+  Rejected: 'Reddedilen Talepler',
 }
 
 export function Dashboard({ token, user, onLogout }: DashboardProps) {
@@ -161,54 +169,89 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
 
   const scopeDescription =
     user.role === 'Owner'
-      ? 'Tüm şirket çalışanlarının ve müdürlerin izin taleplerini görüntülüyorsunuz.'
+      ? 'Tüm şirket çalışanları ve yöneticilerin izin kayıtları'
       : user.role === 'Manager'
-        ? 'Size bağlı ekibinizdeki personellerin izin taleplerini görüntülüyorsunuz.'
-        : 'Kendi oluşturduğunuz izin taleplerini görüntülüyorsunuz.'
+        ? 'Bağlı ekibinizdeki personellerin izin kayıtları'
+        : 'Kişisel izin talepleriniz ve onay durumları'
+
+  const navItems: { key: StatusFilter; label: string; count: number; highlight?: boolean }[] = [
+    { key: 'All', label: 'Tüm Talepler', count: stats.total },
+    { key: 'Pending', label: 'Bekleyenler', count: stats.pending, highlight: true },
+    { key: 'Approved', label: 'Onaylananlar', count: stats.approved },
+    { key: 'Rejected', label: 'Reddedilenler', count: stats.rejected },
+  ]
 
   return (
-    <div className="app-layout">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="topbar-brand">
-            <div className="brand-mark brand-mark--sm" aria-hidden="true">
+    <div className="workspace-shell">
+      <aside className="sidebar">
+        <div className="sidebar-top">
+          <div className="brand-lockup">
+            <span className="brand-square brand-square--sm" aria-hidden="true">
               İY
-            </div>
+              <span className="brand-square-dot" />
+            </span>
             <div>
-              <span className="topbar-title">İzin Yönetim Sistemi</span>
-              <span className="topbar-subtitle">Kurumsal Talep ve Onay Paneli</span>
+              <span className="brand-name">İzin Yönetim</span>
+              <span className="brand-tag">Kurumsal İK</span>
             </div>
           </div>
 
-          <div className="topbar-user">
-            <div className="user-meta">
-              <div className="user-name-row">
-                <span className="user-name">{user.fullName}</span>
-                <span className={`role-pill role-pill--${user.role.toLowerCase()}`}>
-                  {formatRole(user.role)}
-                </span>
-              </div>
-              <span className="user-email">{user.email}</span>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn--secondary btn--sm"
-              onClick={onLogout}
-            >
-              Çıkış Yap
-            </button>
-          </div>
+          <nav className="sidebar-nav" aria-label="İzin filtreleri">
+            <span className="sidebar-section-label">Görünümler</span>
+            {navItems.map((item) => {
+              const isActive = statusFilter === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
+                  onClick={() => setStatusFilter(item.key)}
+                >
+                  <span className="nav-item-label">{item.label}</span>
+                  <span
+                    className={`nav-count ${
+                      item.highlight && item.count > 0 ? 'nav-count--pending' : ''
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                </button>
+              )
+            })}
+          </nav>
         </div>
-      </header>
 
-      <main className="main-container">
-        <section className="page-header">
-          <div>
-            <h1>İzin Talepleri</h1>
-            <p className="page-description">{scopeDescription}</p>
+        <div className="sidebar-footer">
+          <div className="account-box">
+            <div className="avatar-initials" aria-hidden="true">
+              {getInitials(user.fullName)}
+            </div>
+            <div className="account-details">
+              <span className="account-name">{user.fullName}</span>
+              <span className="account-role">
+                {formatRole(user.role)} · {user.email}
+              </span>
+            </div>
           </div>
-          <div className="page-actions">
+
+          <button
+            type="button"
+            className="btn btn--ghost btn--full btn--sm"
+            onClick={onLogout}
+          >
+            Oturumu Kapat
+          </button>
+        </div>
+      </aside>
+
+      <div className="workspace-main">
+        <header className="workspace-header">
+          <div>
+            <h1>{VIEW_TITLES[statusFilter]}</h1>
+            <p className="workspace-subtitle">{scopeDescription}</p>
+          </div>
+
+          <div className="workspace-actions">
             <button
               type="button"
               className="btn btn--secondary"
@@ -222,27 +265,39 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
               className="btn btn--primary"
               onClick={() => setIsModalOpen(true)}
             >
-              + Yeni İzin Talebi
+              <span className="btn-plus" aria-hidden="true">
+                +
+              </span>
+              Yeni İzin Talebi
             </button>
           </div>
-        </section>
+        </header>
 
-        <section className="stats-grid" aria-label="Özet istatistikler">
-          <div className="stat-card">
-            <span className="stat-label">Toplam Talep</span>
-            <strong className="stat-value">{stats.total}</strong>
+        <section className="kpi-strip" aria-label="Özet istatistikler">
+          <div className="kpi-cell">
+            <span className="kpi-label">Toplam Kayıt</span>
+            <strong className="kpi-value">{stats.total}</strong>
           </div>
-          <div className="stat-card stat-card--pending">
-            <span className="stat-label">Bekleyen</span>
-            <strong className="stat-value">{stats.pending}</strong>
+          <div className="kpi-cell">
+            <span className="kpi-label">
+              <span className="dot dot--warning" aria-hidden="true" />
+              Bekleyen
+            </span>
+            <strong className="kpi-value">{stats.pending}</strong>
           </div>
-          <div className="stat-card stat-card--approved">
-            <span className="stat-label">Onaylanan</span>
-            <strong className="stat-value">{stats.approved}</strong>
+          <div className="kpi-cell">
+            <span className="kpi-label">
+              <span className="dot dot--success" aria-hidden="true" />
+              Onaylanan
+            </span>
+            <strong className="kpi-value">{stats.approved}</strong>
           </div>
-          <div className="stat-card stat-card--rejected">
-            <span className="stat-label">Reddedilen</span>
-            <strong className="stat-value">{stats.rejected}</strong>
+          <div className="kpi-cell">
+            <span className="kpi-label">
+              <span className="dot dot--danger" aria-hidden="true" />
+              Reddedilen
+            </span>
+            <strong className="kpi-value">{stats.rejected}</strong>
           </div>
         </section>
 
@@ -264,39 +319,34 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
           </div>
         )}
 
-        <section className="panel">
-          <div className="toolbar">
-            <div className="filter-group" role="tablist" aria-label="Durum filtresi">
-              {(
-                [
-                  { key: 'All', label: `Tümü (${stats.total})` },
-                  { key: 'Pending', label: `Bekleyen (${stats.pending})` },
-                  { key: 'Approved', label: `Onaylanan (${stats.approved})` },
-                  { key: 'Rejected', label: `Reddedilen (${stats.rejected})` },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === item.key}
-                  className={`filter-pill ${statusFilter === item.key ? 'filter-pill--active' : ''}`}
-                  onClick={() => setStatusFilter(item.key)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="search-box">
+        <section className="table-card">
+          <div className="table-toolbar">
+            <div className="search-input-wrap">
+              <svg
+                className="search-icon"
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <line x1="20" y1="20" x2="16.65" y2="16.65" />
+              </svg>
               <input
                 type="search"
                 aria-label="Talep ara"
-                placeholder="Çalışan veya izin sebebi ara..."
+                placeholder="Çalışan adı, rol veya izin sebebi ara..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
+
+            <span className="table-meta-count">
+              {filteredLeaves.length} kayıt gösteriliyor
+            </span>
           </div>
 
           {loadError ? (
@@ -318,25 +368,25 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
             </div>
           ) : filteredLeaves.length === 0 ? (
             <div className="empty-state">
-              <p className="empty-title">Gösterilecek izin talebi bulunamadı</p>
+              <p className="empty-title">Kayıt bulunamadı</p>
               <p className="empty-text">
                 {leaves.length === 0
-                  ? 'Henüz kayıtlı bir izin talebi yok. Yeni bir talep oluşturabilirsiniz.'
-                  : 'Seçili filtre veya arama kriterine uyan kayıt bulunmuyor.'}
+                  ? 'Henüz oluşturulmuş bir izin talebi bulunmuyor.'
+                  : 'Seçili görünüm veya arama kriterine uyan kayıt yok.'}
               </p>
             </div>
           ) : (
-            <div className="table-wrapper">
-              <table className="leaves-table">
+            <div className="table-scroll">
+              <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Talep Eden</th>
-                    <th>Tarih Aralığı</th>
+                    <th>Çalışan</th>
+                    <th>İzin Tarihleri</th>
                     <th>Süre</th>
-                    <th>İzin Sebebi</th>
-                    <th>Oluşturulma</th>
+                    <th>Sebep</th>
+                    <th>Talep Tarihi</th>
                     <th>Durum</th>
-                    {canManageLeaves && <th className="col-actions">İşlemler</th>}
+                    {canManageLeaves && <th className="col-actions">İşlem</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -348,39 +398,50 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
                     return (
                       <tr key={leave.id}>
                         <td>
-                          <div className="requester-cell">
-                            <span className="requester-name">{leave.requesterName}</span>
-                            <span
-                              className={`role-pill role-pill--sm role-pill--${leave.requesterRole.toLowerCase()}`}
-                            >
-                              {formatRole(leave.requesterRole)}
+                          <div className="person-cell">
+                            <span className="avatar-initials avatar-initials--sm" aria-hidden="true">
+                              {getInitials(leave.requesterName)}
                             </span>
+                            <div className="person-meta">
+                              <span className="person-name">{leave.requesterName}</span>
+                              <span className="person-role">{formatRole(leave.requesterRole)}</span>
+                            </div>
                           </div>
                         </td>
-                        <td className="nowrap">
+                        <td className="tabular nowrap">
                           {formatDate(leave.startDate)} – {formatDate(leave.endDate)}
                         </td>
-                        <td className="nowrap">
-                          <span className="days-chip">{days} gün</span>
+                        <td className="tabular nowrap">
+                          <span className="duration-tag">{days} gün</span>
                         </td>
-                        <td className="reason-cell">{leave.reason}</td>
-                        <td className="nowrap muted-text">
+                        <td className="reason-col">{leave.reason}</td>
+                        <td className="tabular nowrap muted-col">
                           {formatDateTime(leave.createdAt)}
                         </td>
                         <td className="nowrap">
-                          <span className={`status-badge status-badge--${leave.status.toLowerCase()}`}>
+                          <span className={`status-tag status-tag--${leave.status.toLowerCase()}`}>
+                            <span
+                              className={`dot dot--${
+                                leave.status === 'Approved'
+                                  ? 'success'
+                                  : leave.status === 'Rejected'
+                                    ? 'danger'
+                                    : 'warning'
+                              }`}
+                              aria-hidden="true"
+                            />
                             {formatStatus(leave.status)}
                           </span>
                         </td>
                         {canManageLeaves && (
                           <td className="col-actions">
                             {isSelf ? (
-                              <span className="muted-text">Kendi talebiniz</span>
+                              <span className="muted-col">Kendi talebiniz</span>
                             ) : (
-                              <div className="row-actions">
+                              <div className="action-group">
                                 <button
                                   type="button"
-                                  className="btn btn--approve btn--xs"
+                                  className="btn-inline btn-inline--approve"
                                   disabled={isBusy || leave.status === 'Approved'}
                                   onClick={() => void handleStatusAction(leave.id, 'approve')}
                                 >
@@ -388,7 +449,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
                                 </button>
                                 <button
                                   type="button"
-                                  className="btn btn--reject btn--xs"
+                                  className="btn-inline btn-inline--reject"
                                   disabled={isBusy || leave.status === 'Rejected'}
                                   onClick={() => void handleStatusAction(leave.id, 'reject')}
                                 >
@@ -406,7 +467,7 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
             </div>
           )}
         </section>
-      </main>
+      </div>
 
       {isModalOpen && (
         <LeaveModal

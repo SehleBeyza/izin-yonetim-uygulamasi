@@ -61,7 +61,6 @@ function App() {
           handleLogout()
           return
         }
-        // API gecici olarak ulasilamiyorsa kayitli kullanici bilgisiyle paneli goster
         setIsVerifyingSession(false)
       })
 

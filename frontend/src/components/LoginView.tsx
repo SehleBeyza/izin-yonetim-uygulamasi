@@ -9,47 +9,23 @@ interface LoginViewProps {
 
 interface DemoAccount {
   label: string
-  roleBadge: string
+  roleLabel: string
   email: string
-  hint: string
 }
 
 const DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    label: 'Patron',
-    roleBadge: 'Owner',
-    email: 'patron@sirket.com',
-    hint: 'Tüm talepleri görür ve onaylar',
-  },
-  {
-    label: '1. Müdür',
-    roleBadge: 'Manager',
-    email: 'mudur1@sirket.com',
-    hint: 'Personel 1–5 ekibini yönetir',
-  },
-  {
-    label: '2. Müdür',
-    roleBadge: 'Manager',
-    email: 'mudur2@sirket.com',
-    hint: 'Personel 6–10 ekibini yönetir',
-  },
-  {
-    label: 'Personel 1',
-    roleBadge: 'Employee',
-    email: 'personel1@sirket.com',
-    hint: 'Kendi izin taleplerini oluşturur',
-  },
-  {
-    label: 'Personel 6',
-    roleBadge: 'Employee',
-    email: 'personel6@sirket.com',
-    hint: '2. Müdür ekibinde personel',
-  },
+  { label: 'Patron', roleLabel: 'Owner', email: 'patron@sirket.com' },
+  { label: '1. Müdür', roleLabel: 'Manager', email: 'mudur1@sirket.com' },
+  { label: '2. Müdür', roleLabel: 'Manager', email: 'mudur2@sirket.com' },
+  { label: 'Personel 1', roleLabel: 'Employee', email: 'personel1@sirket.com' },
+  { label: 'Personel 6', roleLabel: 'Employee', email: 'personel6@sirket.com' },
 ]
 
 export function LoginView({ onSuccess }: LoginViewProps) {
   const [email, setEmail] = useState('patron@sirket.com')
   const [password, setPassword] = useState('Sifre123!')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showDemoList, setShowDemoList] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [apiState, setApiState] = useState<'checking' | 'online' | 'offline'>('checking')
@@ -99,36 +75,82 @@ export function LoginView({ onSuccess }: LoginViewProps) {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-shell">
-        <section className="login-card">
-          <div className="login-brand">
-            <div className="brand-mark" aria-hidden="true">
+    <div className="auth-layout">
+      <aside className="auth-brand-panel">
+        <div className="auth-brand-top">
+          <div className="brand-lockup">
+            <span className="brand-square" aria-hidden="true">
               İY
-            </div>
+              <span className="brand-square-dot" />
+            </span>
             <div>
-              <h1>İzin Yönetim Sistemi</h1>
-              <p>Çalışan izin talepleri ve rol bazlı onay paneli</p>
+              <span className="brand-name">İzin Yönetim</span>
+              <span className="brand-tag">Kurumsal İK Portalı</span>
             </div>
           </div>
 
-          <div className="api-status-row">
+          <div className="auth-editorial">
+            <span className="editorial-kicker">İnsan Kaynakları</span>
+            <h2>İzin süreçlerinizi tek merkezden, düzenli biçimde yönetin.</h2>
+            <p>
+              Çalışan izin talepleri, yönetici onay adımları ve ekip takibi tek bir
+              kurumsal ekranda toplanır.
+            </p>
+          </div>
+
+          <ul className="auth-feature-list">
+            <li>
+              <span className="feature-bullet" aria-hidden="true" />
+              <div>
+                <strong>Rol tabanlı yetki yapısı</strong>
+                <span>Personel, Müdür ve Patron düzeyinde net erişim sınırları</span>
+              </div>
+            </li>
+            <li>
+              <span className="feature-bullet" aria-hidden="true" />
+              <div>
+                <strong>Hızlı onay ve e-posta bildirimi</strong>
+                <span>Onaylanan veya reddedilen taleplerde otomatik bilgilendirme</span>
+              </div>
+            </li>
+            <li>
+              <span className="feature-bullet" aria-hidden="true" />
+              <div>
+                <strong>Şeffaf talep geçmişi</strong>
+                <span>Tarih, süre ve durum bazında anlık filtreleme ve arama</span>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <div className="auth-brand-footer">
+          <div className="api-status-inline" title={API_BASE_URL}>
             <span className={`status-dot status-dot--${apiState}`} />
-            <span className="api-status-text">
-              {apiState === 'checking' && `API bağlantısı kontrol ediliyor (${API_BASE_URL})`}
-              {apiState === 'online' && `API bağlantısı aktif (${API_BASE_URL})`}
-              {apiState === 'offline' && `API erişilemiyor (${API_BASE_URL})`}
+            <span>
+              {apiState === 'checking' && 'Sunucu kontrol ediliyor...'}
+              {apiState === 'online' && 'Sistem çevrimiçi'}
+              {apiState === 'offline' && 'API bağlantısı yok'}
             </span>
           </div>
+          <span className="copyright-text">© 2026 İzin Yönetim</span>
+        </div>
+      </aside>
 
-          <form className="login-form" onSubmit={handleSubmit}>
-            <div className="form-field">
+      <main className="auth-form-panel">
+        <div className="auth-form-container">
+          <div className="auth-form-header">
+            <h1>Hesabınıza giriş yapın</h1>
+            <p>Kurumsal e-posta adresiniz ve şifrenizle devam edin.</p>
+          </div>
+
+          <form className="auth-form" onSubmit={handleSubmit}>
+            <div className="field">
               <label htmlFor="login-email">Kurumsal E-posta</label>
               <input
                 id="login-email"
                 type="email"
                 autoComplete="email"
-                placeholder="ornek@sirket.com"
+                placeholder="ad.soyad@sirket.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={isSubmitting}
@@ -136,13 +158,22 @@ export function LoginView({ onSuccess }: LoginViewProps) {
               />
             </div>
 
-            <div className="form-field">
-              <label htmlFor="login-password">Şifre</label>
+            <div className="field">
+              <div className="field-label-row">
+                <label htmlFor="login-password">Şifre</label>
+                <button
+                  type="button"
+                  className="field-link"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? 'Gizle' : 'Göster'}
+                </button>
+              </div>
               <input
                 id="login-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                placeholder="••••••••"
+                placeholder="Şifrenizi girin"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isSubmitting}
@@ -164,41 +195,45 @@ export function LoginView({ onSuccess }: LoginViewProps) {
               {isSubmitting ? 'Giriş yapılıyor...' : 'Giriş Yap'}
             </button>
           </form>
-        </section>
 
-        <aside className="demo-card" aria-label="Hızlı test hesapları">
-          <div className="demo-card-header">
-            <h2>Hızlı Test Hesapları</h2>
-            <p>
-              Tek tıkla bilgileri doldurup farklı rolleri test edebilirsiniz. Ortak şifre:{' '}
-              <code>Sifre123!</code>
-            </p>
-          </div>
+          <div className="demo-accordion">
+            <button
+              type="button"
+              className="demo-accordion-trigger"
+              aria-expanded={showDemoList}
+              onClick={() => setShowDemoList((prev) => !prev)}
+            >
+              <span>Test ortamı kullanıcıları</span>
+              <span className="demo-accordion-chevron">{showDemoList ? '−' : '+'}</span>
+            </button>
 
-          <div className="demo-list">
-            {DEMO_ACCOUNTS.map((account) => {
-              const isSelected = email.trim().toLowerCase() === account.email
-              return (
-                <button
-                  key={account.email}
-                  type="button"
-                  className={`demo-item ${isSelected ? 'demo-item--active' : ''}`}
-                  onClick={() => handleSelectDemo(account)}
-                >
-                  <div className="demo-item-top">
-                    <span className="demo-item-name">{account.label}</span>
-                    <span className={`role-pill role-pill--${account.roleBadge.toLowerCase()}`}>
-                      {account.roleBadge}
-                    </span>
-                  </div>
-                  <span className="demo-item-email">{account.email}</span>
-                  <span className="demo-item-hint">{account.hint}</span>
-                </button>
-              )
-            })}
+            {showDemoList && (
+              <div className="demo-accordion-body">
+                <p className="demo-accordion-note">
+                  Tek tıkla formu doldurabilirsiniz. Ortak şifre: <code>Sifre123!</code>
+                </p>
+                <div className="demo-table">
+                  {DEMO_ACCOUNTS.map((account) => {
+                    const isSelected = email.trim().toLowerCase() === account.email
+                    return (
+                      <button
+                        key={account.email}
+                        type="button"
+                        className={`demo-row ${isSelected ? 'demo-row--active' : ''}`}
+                        onClick={() => handleSelectDemo(account)}
+                      >
+                        <span className="demo-row-label">{account.label}</span>
+                        <span className="demo-row-email">{account.email}</span>
+                        <span className="demo-row-role">{account.roleLabel}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
-        </aside>
-      </div>
+        </div>
+      </main>
     </div>
   )
 }
