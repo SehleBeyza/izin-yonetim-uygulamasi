@@ -118,6 +118,24 @@ else
     builder.Services.AddHostedService<EmailBackgroundWorker>();
 }
 
+// Onbellekleme (Cache): Redis etkinse dagitik Redis cache, degilse yerel bellek cache
+var redisEnabled = builder.Configuration.GetValue<bool>("Redis:Enabled");
+if (redisEnabled)
+{
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379";
+        options.InstanceName = builder.Configuration["Redis:InstanceName"] ?? "IzinYonetim:";
+    });
+    healthChecks.AddCheck<RedisHealthCheck>("redis");
+}
+else
+{
+    builder.Services.AddDistributedMemoryCache();
+}
+
+builder.Services.AddScoped<ILeaveCacheService, LeaveCacheService>();
+
 // Ani istek patlamalarina karsi IP / Kullanici bazli Rate Limiting (varsayilan: 60 istek / dakika)
 var rateLimitPermit = int.TryParse(builder.Configuration["RateLimiting:PermitLimit"], out var parsedPermit) && parsedPermit > 0
     ? parsedPermit
@@ -171,7 +189,7 @@ builder.Services.AddCors(options =>
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials()
-            .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "X-Total-Pages"));
+            .WithExposedHeaders("X-Total-Count", "X-Page", "X-Page-Size", "X-Total-Pages", "X-Cache"));
 });
 
 builder.Services.AddSignalR()

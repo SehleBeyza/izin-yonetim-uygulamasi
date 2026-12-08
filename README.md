@@ -4,9 +4,9 @@ Rol tabanlı yetkilendirmeye (Owner, Manager, Employee) sahip tam yığın (full
 
 ## Teknoloji Yığını
 
-- **Backend:** ASP.NET Core 10 Web API, Entity Framework Core, ASP.NET Core Identity, JWT Bearer Authentication, SignalR (canlı bildirimler), RabbitMQ (kalıcı e-posta kuyruğu), Npgsql (PostgreSQL), MailKit (SMTP), Bogus (seed veri), Health Checks & Rate Limiting
+- **Backend:** ASP.NET Core 10 Web API, Entity Framework Core, ASP.NET Core Identity, JWT Bearer Authentication, SignalR (canlı bildirimler), RabbitMQ (kalıcı e-posta kuyruğu), Redis (önbellekleme), Npgsql (PostgreSQL), MailKit (SMTP), Bogus (seed veri), Health Checks & Rate Limiting
 - **Frontend:** React 19, TypeScript, Vite 8, Nginx (production static sunum + `/api` & `/hubs` reverse proxy)
-- **Veritabanı & Mesaj Kuyruğu:** PostgreSQL 16 + RabbitMQ 3.13 (Management UI)
+- **Veritabanı, Cache & Mesaj Kuyruğu:** PostgreSQL 16 + Redis 7 + RabbitMQ 3.13 (Management UI)
 - **Altyapı & CI:** Docker, Docker Compose, GitHub Actions
 
 ## Proje Yapısı
@@ -51,9 +51,11 @@ izin-yonetim-uygulamasi/
 
 3. Servis adresleri:
    - **Frontend:** http://localhost:3000
+   - **Canlı Çift Oturum SignalR Demosu (HTML / TCP):** http://localhost:3000/socket-demo.html
    - **Backend API:** http://localhost:5251
-   - **Health Check (PostgreSQL + RabbitMQ + Bellek):** http://localhost:5251/health
+   - **Health Check (PostgreSQL + RabbitMQ + Redis + Bellek):** http://localhost:5251/health
    - **RabbitMQ Management Paneli:** http://localhost:15672 (`izinuser` / `izinpass123`)
+   - **Redis:** `localhost:6379`
    - **PostgreSQL:** `localhost:5432`
 
    > Backend ayağa kalktığında EF Core migration'larını otomatik uygular ve veritabanı boşsa örnek kullanıcılar ile 20 adet izin talebini (`DbSeeder`) otomatik olarak ekler.

@@ -37,6 +37,18 @@ services:
       retries: 10
       start_period: 15s
 
+  redis:
+    image: redis:7-alpine
+    container_name: izin-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   backend:
     build:
       context: ./backend
@@ -47,6 +59,8 @@ services:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     ports:
       - "${BACKEND_PORT:-5251}:8080"
@@ -72,6 +86,9 @@ services:
       RabbitMq__Username: ${RABBITMQ_USER:-izinuser}
       RabbitMq__Password: ${RABBITMQ_PASS:-izinpass123}
       RabbitMq__QueueName: ${RABBITMQ_QUEUE_NAME:-leave-email-notifications}
+      Redis__Enabled: "true"
+      Redis__ConnectionString: redis:6379
+      Redis__InstanceName: "IzinYonetim:"
     healthcheck:
       test: ["CMD", "dotnet", "IzinYonetim.Api.dll", "--healthcheck"]
       interval: 15s

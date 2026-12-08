@@ -19,17 +19,20 @@ public class LeavesController : ControllerBase
     private readonly AppDbContext _context;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IEmailQueue _emailQueue;
+    private readonly ILeaveCacheService _cacheService;
     private readonly IHubContext<LeaveHub> _hubContext;
 
     public LeavesController(
         AppDbContext context,
         UserManager<ApplicationUser> userManager,
         IEmailQueue emailQueue,
+        ILeaveCacheService cacheService,
         IHubContext<LeaveHub> hubContext)
     {
         _context = context;
         _userManager = userManager;
         _emailQueue = emailQueue;
+        _cacheService = cacheService;
         _hubContext = hubContext;
     }
 
@@ -44,6 +47,21 @@ public class LeavesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] int? page = null, [FromQuery] int? pageSize = null)
     {
+        // Sayfalama parametresi yoksa tam listeyi once Redis onbelleginden kontrol et
+        if (page is null && pageSize is null)
+        {
+            var cached = await _cacheService.GetLeavesAsync(CurrentRole, CurrentUserId);
+            if (cached is not null)
+            {
+                Response.Headers["X-Cache"] = "HIT";
+                Response.Headers["X-Total-Count"] = cached.Count.ToString();
+                Response.Headers["X-Page"] = "1";
+                Response.Headers["X-Page-Size"] = Math.Max(cached.Count, 1).ToString();
+                Response.Headers["X-Total-Pages"] = "1";
+                return Ok(cached);
+            }
+        }
+
         IQueryable<LeaveRequest> query;
 
         if (CurrentRole == "Owner")
@@ -72,6 +90,13 @@ public class LeavesController : ControllerBase
             .ThenByDescending(l => l.Id);
 
         var items = await ApplyPaginationAsync(ordered, page, pageSize);
+
+        if (page is null && pageSize is null)
+        {
+            await _cacheService.SetLeavesAsync(CurrentRole, CurrentUserId, items);
+            Response.Headers["X-Cache"] = "MISS";
+        }
+
         return Ok(items);
     }
 
@@ -218,6 +243,9 @@ public class LeavesController : ControllerBase
         _context.LeaveAuditLogs.Add(auditLog);
         await _context.SaveChangesAsync();
 
+        // Veri degistigi icin etkilenen rollerin Redis onbellegini temizle (Cache Invalidation)
+        await _cacheService.InvalidateAsync(user.Id, user.ManagerId);
+
         // Canli bildirim: Clients.All kesinlikle kullanilmaz, yalnizca yetkili hedeflere gonderilir
         await _hubContext.Clients.User(user.Id).SendAsync("AuditLogCreated", auditLog);
 
@@ -295,6 +323,9 @@ public class LeavesController : ControllerBase
 
         _context.LeaveAuditLogs.Add(auditLog);
         await _context.SaveChangesAsync();
+
+        // Durum degistigi icin ilgili kullanicilarin Redis onbellegini temizle (Cache Invalidation)
+        await _cacheService.InvalidateAsync(leave.RequesterId, requester?.ManagerId);
 
         if (!string.IsNullOrWhiteSpace(requester?.Email))
         {

@@ -1,6 +1,7 @@
 using IzinYonetim.Api.Data;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
+using StackExchange.Redis;
 
 namespace IzinYonetim.Api.Services;
 
@@ -91,6 +92,42 @@ public class RabbitMqHealthCheck : IHealthCheck
         catch (Exception ex)
         {
             return HealthCheckResult.Unhealthy("RabbitMQ sağlık kontrolü başarısız.", ex);
+        }
+    }
+}
+
+public class RedisHealthCheck : IHealthCheck
+{
+    private readonly IConfiguration _configuration;
+
+    public RedisHealthCheck(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var connStr = _configuration["Redis:ConnectionString"] ?? "localhost:6379";
+        try
+        {
+            var options = ConfigurationOptions.Parse(connStr);
+            options.ConnectTimeout = 3000;
+            options.SyncTimeout = 3000;
+            options.AbortOnConnectFail = true;
+
+            await using var mux = await ConnectionMultiplexer.ConnectAsync(options);
+            var latency = await mux.GetDatabase().PingAsync();
+            var latencyMs = Math.Round(latency.TotalMilliseconds, 2);
+
+            return HealthCheckResult.Healthy(
+                $"Redis bağlantısı aktif ({latencyMs} ms).",
+                data: new Dictionary<string, object> { ["latencyMs"] = latencyMs });
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy("Redis sağlık kontrolü başarısız.", ex);
         }
     }
 }
