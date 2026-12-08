@@ -1141,6 +1141,69 @@
   gap: 8px;
 }
 
+/* Vekalet Sistemi */
+.delegation-banner {
+  padding: 11px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--yellow-soft);
+  border: 1px solid var(--yellow-border);
+  border-left: 4px solid var(--coffee);
+  color: var(--yellow-text);
+  font-size: 13px;
+}
+
+.delegation-form-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.delegation-form-head h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.delegation-form-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.delegation-form {
+  display: grid;
+  grid-template-columns: 165px 165px 1fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.delegation-submit {
+  display: flex;
+  align-items: flex-end;
+}
+
+.table-toolbar-title {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+@media (max-width: 900px) {
+  .delegation-form {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .delegation-note-field,
+  .delegation-submit {
+    grid-column: 1 / -1;
+  }
+}
+
 .col-actions {
   text-align: right;
   white-space: nowrap;

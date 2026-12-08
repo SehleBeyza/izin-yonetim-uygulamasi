@@ -6,6 +6,10 @@ export function formatRole(role: string): string {
       return 'Patron'
     case 'Manager':
       return 'Müdür'
+    case 'Manager (Vekil)':
+      return 'Müdür (Vekil)'
+    case 'Owner (Vekil)':
+      return 'Patron (Vekil)'
     case 'Employee':
       return 'Personel'
     default:

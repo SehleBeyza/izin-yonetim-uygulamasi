@@ -1,6 +1,8 @@
 import type {
+  CreateDelegationPayload,
   CreateLeavePayload,
   LeaveAuditLog,
+  LeaveDelegation,
   LeaveRequest,
   LoginResponse,
   User,
@@ -167,6 +169,32 @@ export function approveLeave(token: string, id: number): Promise<LeaveRequest> {
 export function rejectLeave(token: string, id: number): Promise<LeaveRequest> {
   return request<LeaveRequest>(`/api/leaves/${id}/reject`, {
     method: 'PUT',
+    token,
+  })
+}
+
+export function getDelegations(token: string): Promise<LeaveDelegation[]> {
+  return request<LeaveDelegation[]>('/api/delegations', { token })
+}
+
+export function getActiveIncomingDelegations(token: string): Promise<LeaveDelegation[]> {
+  return request<LeaveDelegation[]>('/api/delegations/active-incoming', { token })
+}
+
+export function createDelegation(
+  token: string,
+  payload: CreateDelegationPayload,
+): Promise<LeaveDelegation[]> {
+  return request<LeaveDelegation[]>('/api/delegations', {
+    method: 'POST',
+    token,
+    body: payload,
+  })
+}
+
+export function revokeDelegation(token: string, id: number): Promise<LeaveDelegation> {
+  return request<LeaveDelegation>(`/api/delegations/${id}`, {
+    method: 'DELETE',
     token,
   })
 }

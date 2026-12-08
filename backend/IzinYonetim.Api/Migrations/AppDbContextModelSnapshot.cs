@@ -165,6 +165,73 @@ namespace IzinYonetim.Api.Migrations
                     b.ToTable("LeaveAuditLogs");
                 });
 
+            modelBuilder.Entity("IzinYonetim.Api.Models.LeaveDelegation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DelegateId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DelegateName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("DelegateRole")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("DelegatorId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("DelegatorName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("DelegatorRole")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("SourceLeaveRequestId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceLeaveRequestId");
+
+                    b.HasIndex("DelegatorId", "IsActive");
+
+                    b.HasIndex("DelegateId", "IsActive", "StartDate", "EndDate");
+
+                    b.ToTable("LeaveDelegations");
+                });
+
             modelBuilder.Entity("IzinYonetim.Api.Models.LeaveRequest", b =>
                 {
                     b.Property<int>("Id")
@@ -366,6 +433,16 @@ namespace IzinYonetim.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("LeaveRequest");
+                });
+
+            modelBuilder.Entity("IzinYonetim.Api.Models.LeaveDelegation", b =>
+                {
+                    b.HasOne("IzinYonetim.Api.Models.LeaveRequest", "SourceLeaveRequest")
+                        .WithMany()
+                        .HasForeignKey("SourceLeaveRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("SourceLeaveRequest");
                 });
 
             modelBuilder.Entity("IzinYonetim.Api.Models.LeaveRequest", b =>

@@ -12,6 +12,8 @@ public interface ILeaveCacheService
     Task SetLeavesAsync(string role, string userId, List<LeaveRequest> leaves, CancellationToken cancellationToken = default);
 
     Task InvalidateAsync(string requesterId, string? managerId, CancellationToken cancellationToken = default);
+
+    Task InvalidateManagersAndOwnerAsync(IEnumerable<string> managerIds, CancellationToken cancellationToken = default);
 }
 
 public class LeaveCacheService : ILeaveCacheService
@@ -99,6 +101,29 @@ public class LeaveCacheService : ILeaveCacheService
         };
 
         if (!string.IsNullOrWhiteSpace(managerId))
+        {
+            keys.Add($"leaves:manager:{managerId}");
+        }
+
+        foreach (var key in keys)
+        {
+            try
+            {
+                await _cache.RemoveAsync(key, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Cache temizleme başarısız oldu (Key: {Key}).", key);
+            }
+        }
+    }
+
+    public async Task InvalidateManagersAndOwnerAsync(
+        IEnumerable<string> managerIds,
+        CancellationToken cancellationToken = default)
+    {
+        var keys = new HashSet<string> { "leaves:owner" };
+        foreach (var managerId in managerIds.Where(id => !string.IsNullOrWhiteSpace(id)))
         {
             keys.Add($"leaves:manager:{managerId}");
         }

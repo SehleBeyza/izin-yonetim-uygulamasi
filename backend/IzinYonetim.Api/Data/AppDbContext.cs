@@ -14,6 +14,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<LeaveAuditLog> LeaveAuditLogs => Set<LeaveAuditLog>();
 
+    public DbSet<LeaveDelegation> LeaveDelegations => Set<LeaveDelegation>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -112,6 +114,29 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
             entity.HasIndex(a => a.LeaveRequestId);
             entity.HasIndex(a => a.RequesterId);
             entity.HasIndex(a => new { a.RequesterId, a.CreatedAt });
+        });
+
+        builder.Entity<LeaveDelegation>(entity =>
+        {
+            entity.HasKey(d => d.Id);
+
+            entity.Property(d => d.DelegatorId).IsRequired();
+            entity.Property(d => d.DelegatorName).IsRequired().HasMaxLength(150);
+            entity.Property(d => d.DelegatorRole).IsRequired().HasMaxLength(50);
+
+            entity.Property(d => d.DelegateId).IsRequired();
+            entity.Property(d => d.DelegateName).IsRequired().HasMaxLength(150);
+            entity.Property(d => d.DelegateRole).IsRequired().HasMaxLength(50);
+
+            entity.Property(d => d.Note).HasMaxLength(500);
+
+            entity.HasOne(d => d.SourceLeaveRequest)
+                .WithMany()
+                .HasForeignKey(d => d.SourceLeaveRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(d => new { d.DelegateId, d.IsActive, d.StartDate, d.EndDate });
+            entity.HasIndex(d => new { d.DelegatorId, d.IsActive });
         });
     }
 }

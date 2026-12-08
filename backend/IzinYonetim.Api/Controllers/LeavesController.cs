@@ -20,6 +20,7 @@ public class LeavesController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IEmailQueue _emailQueue;
     private readonly ILeaveCacheService _cacheService;
+    private readonly IDelegationService _delegationService;
     private readonly IHubContext<LeaveHub> _hubContext;
 
     public LeavesController(
@@ -27,12 +28,14 @@ public class LeavesController : ControllerBase
         UserManager<ApplicationUser> userManager,
         IEmailQueue emailQueue,
         ILeaveCacheService cacheService,
+        IDelegationService delegationService,
         IHubContext<LeaveHub> hubContext)
     {
         _context = context;
         _userManager = userManager;
         _emailQueue = emailQueue;
         _cacheService = cacheService;
+        _delegationService = delegationService;
         _hubContext = hubContext;
     }
 
@@ -70,13 +73,29 @@ public class LeavesController : ControllerBase
         }
         else if (CurrentRole == "Manager")
         {
-            var myEmployeeIds = await _userManager.Users
-                .Where(u => u.ManagerId == CurrentUserId)
-                .Select(u => u.Id)
-                .ToListAsync();
+            var activeDelegations = await _delegationService.GetActiveDelegationsForDelegateAsync(CurrentUserId);
+            var hasOwnerDelegation = activeDelegations.Any(d => d.DelegatorRole == "Owner");
 
-            query = _context.LeaveRequests
-                .Where(l => myEmployeeIds.Contains(l.RequesterId));
+            if (hasOwnerDelegation)
+            {
+                query = _context.LeaveRequests;
+            }
+            else
+            {
+                var delegatedManagerIds = activeDelegations
+                    .Where(d => d.DelegatorRole == "Manager")
+                    .Select(d => d.DelegatorId)
+                    .ToList();
+                var effectiveManagerIds = delegatedManagerIds.Append(CurrentUserId).Distinct().ToList();
+
+                var visibleEmployeeIds = await _userManager.Users
+                    .Where(u => u.ManagerId != null && effectiveManagerIds.Contains(u.ManagerId))
+                    .Select(u => u.Id)
+                    .ToListAsync();
+
+                query = _context.LeaveRequests
+                    .Where(l => visibleEmployeeIds.Contains(l.RequesterId));
+            }
         }
         else
         {
@@ -111,13 +130,27 @@ public class LeavesController : ControllerBase
         }
         else if (CurrentRole == "Manager")
         {
-            var myEmployeeIds = await _userManager.Users
-                .Where(u => u.ManagerId == CurrentUserId)
-                .Select(u => u.Id)
-                .ToListAsync();
+            var activeDelegations = await _delegationService.GetActiveDelegationsForDelegateAsync(CurrentUserId);
+            if (activeDelegations.Any(d => d.DelegatorRole == "Owner"))
+            {
+                query = _context.LeaveAuditLogs;
+            }
+            else
+            {
+                var delegatedManagerIds = activeDelegations
+                    .Where(d => d.DelegatorRole == "Manager")
+                    .Select(d => d.DelegatorId)
+                    .ToList();
+                var effectiveManagerIds = delegatedManagerIds.Append(CurrentUserId).Distinct().ToList();
 
-            query = _context.LeaveAuditLogs
-                .Where(a => myEmployeeIds.Contains(a.RequesterId) || a.RequesterId == CurrentUserId);
+                var visibleEmployeeIds = await _userManager.Users
+                    .Where(u => u.ManagerId != null && effectiveManagerIds.Contains(u.ManagerId))
+                    .Select(u => u.Id)
+                    .ToListAsync();
+
+                query = _context.LeaveAuditLogs
+                    .Where(a => visibleEmployeeIds.Contains(a.RequesterId) || a.RequesterId == CurrentUserId);
+            }
         }
         else
         {
@@ -186,6 +219,13 @@ public class LeavesController : ControllerBase
             var requester = await _userManager.FindByIdAsync(leave.RequesterId);
             if (requester?.ManagerId == CurrentUserId)
                 return Ok(leave);
+
+            var activeDelegations = await _delegationService.GetActiveDelegationsForDelegateAsync(CurrentUserId);
+            if (activeDelegations.Any(d => d.DelegatorRole == "Owner")
+                || activeDelegations.Any(d => d.DelegatorRole == "Manager" && d.DelegatorId == requester?.ManagerId))
+            {
+                return Ok(leave);
+            }
         }
 
         return Forbid();
@@ -210,6 +250,7 @@ public class LeavesController : ControllerBase
         if (user is null)
             return Unauthorized();
 
+        var isOwnerLeave = CurrentRole == "Owner";
         var leave = new LeaveRequest
         {
             RequesterId = user.Id,
@@ -218,12 +259,24 @@ public class LeavesController : ControllerBase
             StartDate = DateTime.SpecifyKind(dto.StartDate.Date, DateTimeKind.Utc),
             EndDate = DateTime.SpecifyKind(dto.EndDate.Date, DateTimeKind.Utc),
             Reason = dto.Reason.Trim(),
-            Status = LeaveStatus.Pending,
+            Status = isOwnerLeave ? LeaveStatus.Approved : LeaveStatus.Pending,
             CreatedAt = DateTime.UtcNow
         };
 
         _context.LeaveRequests.Add(leave);
         await _context.SaveChangesAsync();
+
+        // Patron izne ciktiginda her iki mudure de otomatik vekalet birakir
+        if (isOwnerLeave)
+        {
+            await _delegationService.CreateForRoleAsync(
+                user,
+                "Owner",
+                leave.StartDate,
+                leave.EndDate,
+                $"Patron izni (#{leave.Id}) nedeniyle her iki müdüre otomatik vekalet",
+                leave.Id);
+        }
 
         var auditLog = new LeaveAuditLog
         {
@@ -235,26 +288,42 @@ public class LeavesController : ControllerBase
             ActorRole = CurrentRole,
             Action = AuditAction.Created,
             OldStatus = null,
-            NewStatus = LeaveStatus.Pending,
-            Description = $"{leave.StartDate:dd.MM.yyyy} - {leave.EndDate:dd.MM.yyyy} tarihleri için izin talebi oluşturuldu: {leave.Reason}",
+            NewStatus = leave.Status,
+            Description = isOwnerLeave
+                ? $"{leave.StartDate:dd.MM.yyyy} - {leave.EndDate:dd.MM.yyyy} tarihleri için Patron izni oluşturuldu ve her iki müdüre vekalet devredildi: {leave.Reason}"
+                : $"{leave.StartDate:dd.MM.yyyy} - {leave.EndDate:dd.MM.yyyy} tarihleri için izin talebi oluşturuldu: {leave.Reason}",
             CreatedAt = leave.CreatedAt
         };
 
         _context.LeaveAuditLogs.Add(auditLog);
         await _context.SaveChangesAsync();
 
-        // Veri degistigi icin etkilenen rollerin Redis onbellegini temizle (Cache Invalidation)
+        // Veri degistigi icin etkilenen rollerin (ve aktif vekillerin) Redis onbellegini temizle
+        var ownerDelegates = await _delegationService.GetActiveOwnerDelegateIdsAsync();
+        var managerDelegates = !string.IsNullOrWhiteSpace(user.ManagerId)
+            ? await _delegationService.GetActiveDelegateIdsForDelegatorAsync(user.ManagerId)
+            : [];
+
         await _cacheService.InvalidateAsync(user.Id, user.ManagerId);
+        await _cacheService.InvalidateManagersAndOwnerAsync(ownerDelegates.Concat(managerDelegates));
 
         // Canli bildirim: Clients.All kesinlikle kullanilmaz, yalnizca yetkili hedeflere gonderilir
         await _hubContext.Clients.User(user.Id).SendAsync("AuditLogCreated", auditLog);
 
         if (CurrentRole == "Employee")
         {
+            var notifyUserIds = new HashSet<string>();
             if (!string.IsNullOrWhiteSpace(user.ManagerId))
+                notifyUserIds.Add(user.ManagerId);
+            foreach (var id in managerDelegates)
+                notifyUserIds.Add(id);
+            foreach (var id in ownerDelegates)
+                notifyUserIds.Add(id);
+
+            foreach (var targetUserId in notifyUserIds)
             {
-                await _hubContext.Clients.User(user.ManagerId).SendAsync("LeaveCreated", leave);
-                await _hubContext.Clients.User(user.ManagerId).SendAsync("AuditLogCreated", auditLog);
+                await _hubContext.Clients.User(targetUserId).SendAsync("LeaveCreated", leave);
+                await _hubContext.Clients.User(targetUserId).SendAsync("AuditLogCreated", auditLog);
             }
 
             await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveCreated", leave);
@@ -264,6 +333,20 @@ public class LeavesController : ControllerBase
         {
             await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveCreated", leave);
             await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
+
+            foreach (var targetUserId in ownerDelegates.Where(id => id != user.Id))
+            {
+                await _hubContext.Clients.User(targetUserId).SendAsync("LeaveCreated", leave);
+                await _hubContext.Clients.User(targetUserId).SendAsync("AuditLogCreated", auditLog);
+            }
+        }
+        else if (CurrentRole == "Owner")
+        {
+            foreach (var targetUserId in ownerDelegates)
+            {
+                await _hubContext.Clients.User(targetUserId).SendAsync("LeaveCreated", leave);
+                await _hubContext.Clients.User(targetUserId).SendAsync("AuditLogCreated", auditLog);
+            }
         }
 
         return CreatedAtAction(nameof(GetById), new { id = leave.Id }, leave);
@@ -290,10 +373,18 @@ public class LeavesController : ControllerBase
             return Forbid();
 
         var requester = await _userManager.FindByIdAsync(leave.RequesterId);
+        LeaveDelegation? usedDelegation = null;
 
-        // Mudur sadece kendine bagli 5 personelin iznini yonetebilir -> 403 Forbidden
+        // Mudur kendi ekibini veya aktif vekalet aldigi mudur/patron yetkisiyle diger talepleri yonetebilir
         if (CurrentRole == "Manager" && requester?.ManagerId != CurrentUserId)
-            return Forbid();
+        {
+            var activeDelegations = await _delegationService.GetActiveDelegationsForDelegateAsync(CurrentUserId);
+            usedDelegation = activeDelegations.FirstOrDefault(d => d.DelegatorRole == "Owner")
+                ?? activeDelegations.FirstOrDefault(d => d.DelegatorRole == "Manager" && d.DelegatorId == requester?.ManagerId);
+
+            if (usedDelegation is null)
+                return Forbid();
+        }
 
         var oldStatus = leave.Status;
         leave.Status = newStatus;
@@ -306,6 +397,10 @@ public class LeavesController : ControllerBase
         }
 
         var statusLabel = newStatus == LeaveStatus.Approved ? "onaylandı" : "reddedildi";
+        var delegationSuffix = usedDelegation is not null
+            ? $" (Vekaleten — {usedDelegation.DelegatorName} yerine)"
+            : string.Empty;
+
         var auditLog = new LeaveAuditLog
         {
             LeaveRequestId = leave.Id,
@@ -313,19 +408,45 @@ public class LeavesController : ControllerBase
             RequesterName = leave.RequesterName,
             ActorId = CurrentUserId,
             ActorName = actorName,
-            ActorRole = CurrentRole,
+            ActorRole = usedDelegation is not null ? $"{CurrentRole} (Vekil)" : CurrentRole,
             Action = newStatus == LeaveStatus.Approved ? AuditAction.Approved : AuditAction.Rejected,
             OldStatus = oldStatus,
             NewStatus = newStatus,
-            Description = $"{leave.RequesterName} kullanıcısının #{leave.Id} numaralı izin talebi {statusLabel}.",
+            Description = $"{leave.RequesterName} kullanıcısının #{leave.Id} numaralı izin talebi {statusLabel}{delegationSuffix}.",
             CreatedAt = DateTime.UtcNow
         };
 
         _context.LeaveAuditLogs.Add(auditLog);
         await _context.SaveChangesAsync();
 
-        // Durum degistigi icin ilgili kullanicilarin Redis onbellegini temizle (Cache Invalidation)
+        // Mudur izni onaylandiginda otomatik diger mudure vekalet birak, reddedilirse kaldir
+        if (leave.RequesterRole == "Manager" && requester is not null)
+        {
+            if (newStatus == LeaveStatus.Approved)
+            {
+                await _delegationService.CreateForRoleAsync(
+                    requester,
+                    "Manager",
+                    leave.StartDate,
+                    leave.EndDate,
+                    $"Onaylı müdür izni (#{leave.Id}) nedeniyle otomatik vekalet",
+                    leave.Id);
+            }
+            else if (newStatus == LeaveStatus.Rejected)
+            {
+                await _delegationService.DeactivateBySourceLeaveAsync(leave.Id);
+            }
+        }
+
+        // Durum degistigi icin ilgili kullanicilarin ve aktif vekillerin Redis onbellegini temizle
+        var ownerDelegates = await _delegationService.GetActiveOwnerDelegateIdsAsync();
+        var managerDelegates = !string.IsNullOrWhiteSpace(requester?.ManagerId)
+            ? await _delegationService.GetActiveDelegateIdsForDelegatorAsync(requester.ManagerId)
+            : [];
+
         await _cacheService.InvalidateAsync(leave.RequesterId, requester?.ManagerId);
+        await _cacheService.InvalidateManagersAndOwnerAsync(
+            ownerDelegates.Concat(managerDelegates).Append(CurrentUserId));
 
         if (!string.IsNullOrWhiteSpace(requester?.Email))
         {
@@ -342,22 +463,22 @@ public class LeavesController : ControllerBase
         await _hubContext.Clients.User(leave.RequesterId).SendAsync("LeaveUpdated", leave);
         await _hubContext.Clients.User(leave.RequesterId).SendAsync("AuditLogCreated", auditLog);
 
-        // Yetki sinirini asmadan ilgili diger yonetici/patron ekranlarini da guncel tut
+        // Yetki sinirini asmadan ilgili diger yonetici/patron/vekil ekranlarini da guncel tut
+        var notifyManagers = new HashSet<string>(ownerDelegates.Concat(managerDelegates));
+        if (!string.IsNullOrWhiteSpace(requester?.ManagerId))
+            notifyManagers.Add(requester.ManagerId);
         if (CurrentRole == "Manager")
+            notifyManagers.Add(CurrentUserId);
+        notifyManagers.Remove(leave.RequesterId);
+
+        foreach (var mgrId in notifyManagers)
         {
-            await _hubContext.Clients.User(CurrentUserId).SendAsync("AuditLogCreated", auditLog);
-            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveUpdated", leave);
-            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
+            await _hubContext.Clients.User(mgrId).SendAsync("LeaveUpdated", leave);
+            await _hubContext.Clients.User(mgrId).SendAsync("AuditLogCreated", auditLog);
         }
-        else if (CurrentRole == "Owner")
-        {
-            await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
-            if (!string.IsNullOrWhiteSpace(requester?.ManagerId))
-            {
-                await _hubContext.Clients.User(requester.ManagerId).SendAsync("LeaveUpdated", leave);
-                await _hubContext.Clients.User(requester.ManagerId).SendAsync("AuditLogCreated", auditLog);
-            }
-        }
+
+        await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("LeaveUpdated", leave);
+        await _hubContext.Clients.Group(LeaveHub.OwnerGroup).SendAsync("AuditLogCreated", auditLog);
 
         return Ok(leave);
     }

@@ -49,3 +49,25 @@ export interface CreateLeavePayload {
   endDate: string
   reason: string
 }
+
+export interface LeaveDelegation {
+  id: number
+  delegatorId: string
+  delegatorName: string
+  delegatorRole: UserRole | string
+  delegateId: string
+  delegateName: string
+  delegateRole: UserRole | string
+  sourceLeaveRequestId: number | null
+  startDate: string
+  endDate: string
+  note: string
+  isActive: boolean
+  createdAt: string
+}
+
+export interface CreateDelegationPayload {
+  startDate: string
+  endDate: string
+  note: string
+}

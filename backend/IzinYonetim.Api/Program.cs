@@ -135,6 +135,7 @@ else
 }
 
 builder.Services.AddScoped<ILeaveCacheService, LeaveCacheService>();
+builder.Services.AddScoped<IDelegationService, DelegationService>();
 
 // Ani istek patlamalarina karsi IP / Kullanici bazli Rate Limiting (varsayilan: 60 istek / dakika)
 var rateLimitPermit = int.TryParse(builder.Configuration["RateLimiting:PermitLimit"], out var parsedPermit) && parsedPermit > 0
