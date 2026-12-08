@@ -13,6 +13,7 @@ import { createLeaveHubConnection } from '../realtime'
 import type { RealtimeState } from '../realtime'
 import type { LeaveAuditLog, LeaveRequest, LeaveStatus, User } from '../types'
 import { LeaveModal } from './LeaveModal'
+import { SidebarClock } from './SidebarClock'
 
 interface DashboardProps {
   token: string
@@ -363,6 +364,8 @@ export function Dashboard({ token, user, onLogout }: DashboardProps) {
         </div>
 
         <div className="sidebar-footer">
+          <SidebarClock />
+
           <div className="realtime-pill">
             <span
               className={`status-dot status-dot--${

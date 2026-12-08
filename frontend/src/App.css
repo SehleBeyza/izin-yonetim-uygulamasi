@@ -675,6 +675,30 @@
   border-top: 1px solid var(--border);
 }
 
+.sidebar-clock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--yellow-border);
+}
+
+.sidebar-clock-time {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--coffee);
+}
+
+.sidebar-clock-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
 .realtime-pill {
   display: flex;
   align-items: center;
